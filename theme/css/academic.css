@@ -26,11 +26,9 @@
  * ================================================================== */
 
 :root {
-    --mos-serif: "Source Serif 4", "Source Serif Pro",
-                 Charter, "Charter BT", "Iowan Old Style",
-                 "Palatino Linotype", Palatino, "URW Palladio L",
-                 "Hoefler Text", "Liberation Serif", "Noto Serif",
-                 Cambria, Georgia, serif;
+    --mos-serif: Charter, "Iowan Old Style",
+                 "Source Serif 4", "Source Serif Pro",
+                 Cambria, Georgia, "Times New Roman", serif;
 
     --mos-sans:  "Inter", "Source Sans 3", "Helvetica Neue",
                  Arial, "Liberation Sans", sans-serif;
@@ -86,6 +84,10 @@
  * 2. Page chrome — sidebar / menu / search
  *    Sans-serif, quiet, never compete with the body.
  * ================================================================== */
+
+html {
+    font-size: 112.5%;   /* root 18px — bumps every rem/em uniformly */
+}
 
 html, body {
     font-family: var(--mos-serif);
@@ -883,7 +885,7 @@ html, body {
 
 .sidebar {
     font-family: var(--mos-sans);
-    font-size: clamp(0.95rem, 0.85rem + 0.2vw, 1.1rem);
+    font-size: clamp(1.05rem, 0.95rem + 0.2vw, 1.2rem);
     line-height: 1.5;
 }
 
