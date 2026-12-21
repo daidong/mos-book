@@ -64,7 +64,7 @@ least one of those calls lands in the p99 is:
 1 - 0.99^100 ≈ 0.63
 ```
 
-![Diagram showing one page request fanning out to one hundred backend calls, where a small fraction of slow calls still makes many page loads experience the tail](figures/tail-amplification.svg)
+![Diagram showing one page request fanning out to one hundred backend calls, where a small fraction of slow calls still makes many page loads experience the tail](figures/tail-amplification.png)
 *Figure 3.1: Tail amplification is a fan-out effect. A dependency can be slow only rarely and still dominate the user-facing experience once each page load depends on many such calls.*
 
 So a page composed of many individually "good" services can still feel slow
@@ -91,7 +91,7 @@ second, independent synthetic distribution — p50 at 5 ms and p99 at
 the two examples as measurements of the same service; each illustrates the
 same point with different numbers.
 
-![Latency distribution histogram with percentile markers showing p50 at 5ms, average at 15ms, p95 at 50ms, p99 at 200ms, and p99.9 at 500ms](figures/latency_distribution_percentiles.png)
+![Latency distribution histogram with percentile markers showing p50 at 5ms, average at 15ms, p95 at 50ms, p99 at 200ms, and p99.9 at 500ms](figures/latency-distribution-percentiles.png)
 *Figure 3.2: A second illustrative long-tail latency distribution (Example B). The median looks healthy. The mean is already misleading. The p99 and p99.9 reveal the user-facing risk.*
 
 > **Key insight:** Tail latency usually comes from a mostly healthy fast
@@ -214,7 +214,7 @@ worked incident. Each of them gets its own chapter later in the book.
 | lock or futex contention | thread waits on another thread | `perf lock`, futex traces, app lock stats |
 | retry amplification | later requests wait behind earlier delays | logs, timeout counters, dependency graph |
 
-![Request lifecycle showing time spent executing and waiting in OS queues: CPU runqueue, disk I/O queue, socket buffers, and lock wait queues](figures/os_queues_tail_latency.png)
+![Request lifecycle showing time spent executing and waiting in OS queues: CPU runqueue, disk I/O queue, socket buffers, and lock wait queues](figures/os-queues-tail-latency.png)
 *Figure 3.3: A request's total latency is execution time plus queue wait time. Most of the slow path is usually waiting, not processing. Each OS queue — CPU runqueue, disk I/O queue, socket buffer, lock wait queue — is a potential source of tail latency.*
 
 The production contexts change, but the queueing logic does not. In this
@@ -316,7 +316,7 @@ A short operational map:
 | storage sync drives the tail | trace span in commit path | elevated `%wa` or device await | network timeout as root cause |
 | network is not the root cause | stable retransmits | stable socket backlog | misleading timeout symptoms |
 
-![Workflow diagram from symptom to hypotheses, two supporting signals, exclusion check, diagnosis, mitigation, and verification](figures/evidence-chain.svg)
+![Workflow diagram from symptom to hypotheses, two supporting signals, exclusion check, diagnosis, mitigation, and verification](figures/evidence-chain.png)
 *Figure 3.4: The target structure for an incident write-up is symptom → hypotheses → two supporting signals → one exclusion check → diagnosis → mitigation and verification. The exclusion step turns a plausible story into a defensible one.*
 
 ## 3.7 Worked incident: memory pressure and p99 spikes

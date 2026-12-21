@@ -18,8 +18,8 @@ far below any reasonable saturation threshold. The web server's p99
 jumps to 120 ms. Nothing else changed: same code, same RPS, same
 box. Where did the extra 112 ms go?
 
-![Two stacked time-series panels covering ten minutes before and thirty minutes after a log-compaction batch job starts. Top panel: average CPU rises from about 55% to about 70% and stays well below the 80% alarm threshold. Bottom panel: p99 latency jumps from about 8 ms to about 120 ms, far above the 50 ms SLO line, with heavy variance.](figures/avg-cpu-vs-p99-incident.svg)
-*Figure 4.1: The opening incident. The CPU panel never crosses any operator's alarm threshold; the p99 panel leaves its SLO 50 ms line behind within seconds. The two panels share an x-axis so the asymmetry — calm utilization, violent tail — is visible at a glance. Illustrative synthetic traces (not a production capture); the shape and magnitudes are from a production microservice incident report; reproduce with `python3 scripts/figures/gen_ch04_cpu_vs_p99.py`.*
+![Two stacked time-series panels covering ten minutes before and thirty minutes after a log-compaction batch job starts. Top panel: average CPU rises from about 55% to about 70% and stays well below the 80% alarm threshold. Bottom panel: p99 latency jumps from about 8 ms to about 120 ms, far above the 50 ms SLO line, with heavy variance.](figures/avg-cpu-vs-p99-incident.png)
+*Figure 4.1: The opening incident. The CPU panel never crosses any operator's alarm threshold; the p99 panel leaves its SLO 50 ms line behind within seconds. The two panels share an x-axis so the asymmetry — calm utilization, violent tail — is visible at a glance. Illustrative synthetic traces (not a production capture); the shape and magnitudes are from a production microservice incident report; regenerate the draw.io source and PNG with `python3 scripts/redraw_book_figures.py`.*
 
 It went into a queue. Specifically, the runqueue: the kernel data
 structure where threads that are ready to run wait their turn for a
@@ -132,7 +132,7 @@ A process moves through three main states:
 - **Blocked (Sleeping)** — waiting on an event (I/O completion,
   timer, futex, signal).
 
-![Task state timeline showing SLEEPING → RUNNABLE (on runqueue, waiting) → RUNNING (on CPU), with tracepoints sched_wakeup and sched_switch marking the transitions, and scheduling latency defined as t(RUNNING) − t(RUNNABLE)](figures/task_state_timeline.png)
+![Task state timeline showing SLEEPING → RUNNABLE (on runqueue, waiting) → RUNNING (on CPU), with tracepoints sched_wakeup and sched_switch marking the transitions, and scheduling latency defined as t(RUNNING) − t(RUNNABLE)](figures/task-state-timeline.png)
 *Figure 4.2: The three main process states and the transitions between them. Scheduling latency is the time spent in the RUNNABLE state — between the wakeup event and the context switch that actually delivers the CPU.*
 
 Two events define the boundaries of scheduling latency. A
@@ -373,10 +373,10 @@ Linux exposes the quantum indirectly as
 4 ms on some server tunings (check the value on your kernel; it
 is a tuning, not a constant).
 
-![FIFO vs SJF Gantt charts: under FIFO, one long task delays all short tasks (convoy effect); under SJF, short tasks finish first and the long task runs last](figures/badFIFO.png)
+![FIFO vs SJF Gantt charts: under FIFO, one long task delays all short tasks (convoy effect); under SJF, short tasks finish first and the long task runs last](figures/bad-fifo.png)
 *Figure 4.3: The convoy effect under FIFO. Short tasks wait behind a long one, inflating average turnaround time. SJF reverses the order and minimizes average wait — but only if job lengths are known in advance.*
 
-![Round Robin with 1 ms vs 100 ms time slices: shorter slices give better responsiveness for short tasks but add more context-switch overhead](figures/badFIFORR.png)
+![Round Robin with 1 ms vs 100 ms time slices: shorter slices give better responsiveness for short tasks but add more context-switch overhead](figures/bad-fifo-rr.png)
 *Figure 4.4: The quantum tradeoff in Round Robin. A 1 ms slice gives every task quick access but multiplies context switches. A 100 ms slice amortizes switch cost but delays short tasks behind long ones — converging toward FIFO behavior.*
 
 **Multi-Level Feedback Queue (MLFQ).** Multiple priority levels,
@@ -388,7 +388,7 @@ are MLFQ variants. The Completely Fair Scheduler replaced MLFQ in
 Linux 2.6.23 (Molnar, 2007) with a different idea — vruntime
 — that Chapter 5 covers.
 
-![MLFQ with four priority levels: new and I/O-bound tasks enter at the top; tasks that exhaust their time slice drop to lower levels with longer slices](figures/mfq.png)
+![MLFQ with four priority levels: new and I/O-bound tasks enter at the top; tasks that exhaust their time slice drop to lower levels with longer slices](figures/mlfq.png)
 *Figure 4.5: A four-level MLFQ. New or I/O-bound tasks start at priority 1 with short slices. CPU-hungry tasks that consume their quantum drop to lower levels with progressively longer slices. The result is automatic classification of interactive vs batch work.*
 
 **What happens when the runqueue is deep?** A deep runqueue is
@@ -413,7 +413,7 @@ CPU bursts between blocking waits; CPU-bound tasks consume their
 full quantum. A good scheduler lets the I/O-bound task run quickly
 when it wakes, then gives the CPU-bound task the remaining time.
 
-![Workload mixture: one I/O-bound task issues short CPU bursts between I/O waits, while two CPU-bound tasks consume full quanta in the gaps](figures/mixture.png)
+![Workload mixture: one I/O-bound task issues short CPU bursts between I/O waits, while two CPU-bound tasks consume full quanta in the gaps](figures/workload-mixture.png)
 *Figure 4.6: A mixed I/O-bound and CPU-bound workload. The I/O-bound task gets quick access on wakeup; CPU-bound tasks fill the remaining time. MLFQ and CFS both handle this well, but for different reasons.*
 
 ### Multi-CPU: per-CPU runqueues
@@ -423,7 +423,7 @@ same data structure contends for the lock that protects it. Modern
 kernels maintain a **per-CPU runqueue**, with periodic **load
 balancing** that migrates tasks when queue lengths diverge.
 
-![Per-CPU runqueue: CPU 0 runs task X on-CPU while tasks A, B, C wait in the RUNNABLE queue; RUNNABLE is not the same as running](figures/one_cpu_one_runqueue.png)
+![Per-CPU runqueue: CPU 0 runs task X on-CPU while tasks A, B, C wait in the RUNNABLE queue; RUNNABLE is not the same as running](figures/one-cpu-one-runqueue.png)
 *Figure 4.7: One CPU, one runqueue. Task X is on-CPU; tasks A, B, C are RUNNABLE but waiting. Each additional CPU gets its own runqueue; load balancing migrates tasks between them.*
 
 This

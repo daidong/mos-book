@@ -76,7 +76,7 @@ memory mappings, page placement, replacement policy, cgroup limits,
 **non-uniform memory access** (NUMA) placement, and scheduling all bend
 the result.
 
-![Memory hierarchy pyramid showing registers, L1, L2, L3, DRAM, and storage with increasing latency and capacity](figures/memory_hierarchy_pyramid.png)
+![Memory hierarchy pyramid showing registers, L1, L2, L3, DRAM, and storage with increasing latency and capacity](figures/memory-hierarchy-pyramid.png)
 *Figure 2.1: The memory hierarchy is a stack of trade-offs. Higher levels are smaller and faster; lower levels are larger and more expensive to touch on the critical path.*
 
 > **Key insight:** Many "mysterious" slowdowns are working-set boundary
@@ -159,7 +159,7 @@ contiguously, so the first loop reuses fetched cache lines. The second loop
 jumps by a stride large enough to waste most of each line and evict useful
 data before it is reused.
 
-![Row-major array layout showing contiguous storage by rows rather than by columns](figures/row_major_memory_layout.png)
+![Row-major array layout showing contiguous storage by rows rather than by columns](figures/row-major-memory-layout.png)
 *Figure 2.2: The row-major layout explains why sequential row traversal is cache-friendly. Column-wise access reads the same data structure through a worse memory path.*
 
 The hardware enforces this at the cache-line level. When a CPU core requests
@@ -167,7 +167,7 @@ a single byte, the memory subsystem fetches the entire 64-byte cache line
 containing it. Sequential access reuses that fetched data; strided or random
 access often discards it.
 
-![Cache line fetch: the CPU requests byte 10 and the hardware fetches the full 64-byte block into the L1 data cache](figures/cache_line_fetch.png)
+![Cache line fetch: the CPU requests byte 10 and the hardware fetches the full 64-byte block into the L1 data cache](figures/cache-line-fetch.png)
 *Figure 2.3: A cache miss fetches the entire 64-byte line containing the requested byte. Sequential access reuses the surrounding bytes; strided or random access discards them.*
 
 This pattern appears constantly in real systems.
@@ -227,7 +227,7 @@ order on a typical machine:
    into the kernel. The kernel handles a page fault or delivers a signal such
    as `SIGSEGV`.
 
-![Virtual-to-physical address translation diagram showing virtual page number, page-table lookup, physical page number, and page offset](figures/virtual_memory_translation.png)
+![Virtual-to-physical address translation diagram showing virtual page number, page-table lookup, physical page number, and page offset](figures/virtual-memory-translation.png)
 *Figure 2.4: Address translation is a hardware–kernel handshake. The MMU raises the question, the page tables encode the answer, and faults invoke kernel policy when the answer is missing.*
 
 The bookkeeping unit is usually a 4 KB **page**. Because page-table walks
@@ -251,7 +251,7 @@ was already in the page cache. Copy-on-write lets processes share a physical
 page until one process writes to it. A **major page fault** means the page
 was not resident and the task had to wait for I/O.
 
-![Minor page faults map a page already in memory; major page faults require loading from disk and a context switch](figures/minor_vs_major_fault.png)
+![Minor page faults map a page already in memory; major page faults require loading from disk and a context switch](figures/minor-vs-major-fault.png)
 *Figure 2.6: Minor faults repair mappings without storage I/O. Major faults require the kernel to issue I/O, deschedule the task, and resume it only after the page arrives.*
 
 That is why page faults belong in an OS textbook as much as in an
@@ -400,7 +400,7 @@ the machine must guess which path to fetch before the branch fully resolves.
 A **branch predictor** makes the guess. A correct guess is cheap. A wrong one
 flushes work already in flight.
 
-![CPU pipelining and branch prediction: a 5-stage pipeline overlaps instructions, but a misprediction flushes the pipeline and wastes 15–20 cycles](figures/cpu_pipeline_branch.png)
+![CPU pipelining and branch prediction: a 5-stage pipeline overlaps instructions, but a misprediction flushes the pipeline and wastes 15–20 cycles](figures/cpu-pipeline-branch.png)
 *Figure 2.7: Pipelining overlaps instruction stages for throughput. A correct branch prediction keeps the pipeline full; a misprediction flushes speculative work and costs cycles to recover.*
 
 A predictable loop branch is easy for the hardware to learn. A branch on

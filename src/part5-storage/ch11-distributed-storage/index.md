@@ -60,7 +60,7 @@ rows on your own machine.
 No system wins on every dimension. **The tradeoffs are the
 lesson.**
 
-![Storage design map positioning Redis, etcd, LSM-based systems, and object stores on axes of latency, durability, consistency, and cost](figures/design-map.svg)
+![Storage design map positioning Redis, etcd, LSM-based systems, and object stores on axes of latency, durability, consistency, and cost](figures/storage-design-map.png)
 *Figure 11.1: The storage design landscape. Each system occupies a different region of the latency–durability–consistency–cost space. No single design wins everywhere.*
 
 A cache is fast and lossy; an object store is slow and
@@ -184,7 +184,7 @@ bbolt B+ tree                          ← apply committed entry
 ACK to client
 ```
 
-![etcd write and watch path: client Put flows through Raft proposal to WAL fsync to bbolt apply; Watch streams revisions to controllers](figures/etcd-write-watch.svg)
+![etcd write and watch path: client Put flows through Raft proposal to WAL fsync to bbolt apply; Watch streams revisions to controllers](figures/etcd-write-watch.png)
 *Figure 11.2: The etcd write and watch path. Writes flow through Raft consensus to the WAL and then to bbolt. Watch streams revisions to controllers — this is the mechanism behind Kubernetes's reconciliation loops.*
 
 Two persistence layers:
@@ -227,7 +227,7 @@ Redis occupies a different point on the spectrum: primary
 storage is RAM, and durability is *optional*. Two complementary
 mechanisms.
 
-![Redis architecture: all data in RAM; RDB takes periodic fork+COW snapshots; AOF appends every command to a log with tunable fsync](figures/redis-architecture.svg)
+![Redis architecture: all data in RAM; RDB takes periodic fork+COW snapshots; AOF appends every command to a log with tunable fsync](figures/redis-architecture.png)
 *Figure 11.3: Redis architecture. Primary data lives in RAM for sub-millisecond access. RDB and AOF provide two orthogonal durability paths — one snapshot-based, one log-based.*
 
 ### RDB: periodic snapshots via fork + COW
@@ -379,7 +379,7 @@ as a sorted, immutable file (an **SSTable**, the format Bigtable
 introduced). Background **compaction** merges overlapping
 SSTables to reclaim space and keep read amplification bounded.
 
-![LSM tree lifecycle: writes to memtable, flush to L0 SSTables, compaction merges levels, reads check memtable then each level](figures/lsm-life.svg)
+![LSM tree lifecycle: writes to memtable, flush to L0 SSTables, compaction merges levels, reads check memtable then each level](figures/lsm-life.png)
 *Figure 11.4: The LSM lifecycle. Writes are always sequential (append to memtable, flush to SSTable). Reads may check multiple levels. Compaction is the background tax that keeps the system healthy — and is the primary source of write amplification and tail-latency spikes in LSM-based stores.*
 
 LSM trees trade read amplification (checking multiple levels)

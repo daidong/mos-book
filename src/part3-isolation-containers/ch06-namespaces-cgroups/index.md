@@ -88,7 +88,7 @@ Initiative's runtime and image specs (OCI, 2015) later codified the
 result so that runc, containerd, CRI-O, and Podman could
 interoperate.
 
-![A container is a normal Linux process with two additions: namespaces restricting its view of system resources, and cgroups limiting how much it can consume](figures/container_is_process.svg)
+![A container is a normal Linux process with two additions: namespaces restricting its view of system resources, and cgroups limiting how much it can consume](figures/container-is-process.png)
 *Figure 6.1: A container is an ordinary process. Namespaces restrict what it can see; cgroups restrict what it can use. There is no "container" kernel object — the isolation is built from the same process mechanisms Chapter 4 introduced.*
 
 The kernel's record of "which container is this process in" is
@@ -106,7 +106,7 @@ each half separately with `/proc/<pid>/ns/` and
 container boundary: one container can hold processes running as
 different UIDs.
 
-![task_struct fields that implement container identity: nsproxy points to namespace objects, cred holds credentials, cgroups points to cgroup memberships](figures/process_pointers.svg)
+![task_struct fields that implement container identity: nsproxy points to namespace objects, cred holds credentials, cgroups points to cgroup memberships](figures/process-pointers.png)
 *Figure 6.2: The kernel's view of a container is just three pointers in `task_struct`. `nsproxy` determines which namespaces the process sees; `cred` determines its capabilities; `cgroups` determines its resource budget. Docker, Kubernetes, and Podman all use these same three pointers; they differ in how they arrange the runtime, not in what the kernel sees.*
 
 > **Key insight:** Containers do not add new OS abstractions; they
@@ -349,7 +349,7 @@ this layer reuse: the lower layers have been cached on the host
 since the previous `docker pull`, so the per-container cost is
 just the upper layer plus the cgroup setup.
 
-![OverlayFS layers: read-only lower layers stacked with a writable upper layer, merged into a single unified view; writes copy files into the upper layer](figures/overlayfs_layers.svg)
+![OverlayFS layers: read-only lower layers stacked with a writable upper layer, merged into a single unified view; writes copy files into the upper layer](figures/overlayfs-layers.png)
 *Figure 6.3: OverlayFS composes read-only image layers with a writable upper layer. Reads fall through to the first layer that has the file; writes copy the file into the upper layer (copy-on-write). This is why starting a container is fast: the lower layers are shared and cached.*
 
 For this book, the important observation is that OverlayFS is a
@@ -365,7 +365,7 @@ the user program — is what a container runtime does on every
 `docker run` or `kubectl create pod`. Figure 6.4 shows the timeline
 end-to-end.
 
-![Container creation timeline: parent calls clone with namespace flags, writes UID map and cgroup limits; child calls pivot_root, mounts /proc, then exec's the user command](figures/container_create_timeline.svg)
+![Container creation timeline: parent calls clone with namespace flags, writes UID map and cgroup limits; child calls pivot_root, mounts /proc, then exec's the user command](figures/container-create-timeline.png)
 *Figure 6.4: The container creation timeline. The parent process orchestrates namespace and cgroup setup; the child enters the isolated environment and exec's the workload. The entire sequence is ordinary syscalls — no hypervisor, no special kernel module.*
 
 ## 6.5 What does "rootless" actually buy you?

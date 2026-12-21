@@ -61,7 +61,7 @@ that control plane to place work, enforce policy, and reconcile desired
 state with observed state across many machines (Verma et al., 2015; Burns
 et al., 2016). Figure 1.1 makes the boundary map explicit.
 
-![Layered stack showing control plane, user-space runtimes, kernel, and hardware, with example responsibilities at each layer](figures/modern-os-stack.svg)
+![Layered stack showing control plane, user-space runtimes, kernel, and hardware, with example responsibilities at each layer](figures/modern-os-stack.png)
 *Figure 1.1: A modern systems stack still reduces to a layered resource-management path. The important question is not which layer is “the real OS,” but which layer owns the decision and which layer pays the execution cost.*
 
 The interesting question is which layer owns which decision. The answer
@@ -191,7 +191,7 @@ rest of the book will study in detail.
 6. The kernel copies bytes into the terminal or pipe buffer and returns to
    user space.
 
-![Swimlane diagram showing shell launch, fork or clone, execve, loader activity, write system call, and terminal output across user space, kernel, and device layers](figures/program-launch-path.svg)
+![Swimlane diagram showing shell launch, fork or clone, execve, loader activity, write system call, and terminal output across user space, kernel, and device layers](figures/program-launch-path.png)
 *Figure 1.2: Even a trivial `hello` program crosses layers repeatedly. The shell creates a process, `execve()` installs a new image, the loader maps dependencies, and `write()` crosses back into the kernel to reach the terminal.*
 
 **`fork` creates a process; `execve` replaces its image.** That separation

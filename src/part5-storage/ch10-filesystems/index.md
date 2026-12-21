@@ -121,7 +121,7 @@ is what makes hard links possible — two directory entries can
 point at the same inode, which is why `ls -l` shows multiple
 names for one underlying file.
 
-![A directory is a table of (name, inode number) pairs](figures/directoryList.png)
+![A directory is a table of (name, inode number) pairs](figures/directory-list.png)
 *Figure 10.2: A directory is a file whose content is a list of (name, inode#) entries. Lookup is O(n) in a linear list; modern filesystems use hash trees (ext4 HTree) or B+ trees (XFS) for O(1) or O(log n).*
 
 A directory is just a file whose content is a table of `(name,
@@ -236,10 +236,10 @@ block-group idea ext4 inherits; the *Disk layout* subsection
 below gives the canonical description, so the layout is
 described once, there.
 
-![FFS cylinder group layout: each group contains a superblock copy, group descriptor, bitmaps, inode table, and data blocks](figures/FFS.png)
+![FFS cylinder group layout: each group contains a superblock copy, group descriptor, bitmaps, inode table, and data blocks](figures/ffs-layout.png)
 *Figure 10.3: The FFS (Fast File System) cylinder-group layout that ext4 inherits. Keeping inodes and data blocks in the same group reduces seeks on rotational media and improves locality on SSDs.*
 
-![FFS cylinder group detail: inode table, block bitmap, and data blocks within a group, with arrows showing how the allocator keeps related data together](figures/FFS-cylGroup.png)
+![FFS cylinder group detail: inode table, block bitmap, and data blocks within a group, with arrows showing how the allocator keeps related data together](figures/ffs-cyl-group-detail.png)
 *Figure 10.4: Inside a block group. The allocator places a file's inode near its data blocks and files from the same directory in the same group.*
 
 Every filesystem must answer three questions:
@@ -252,7 +252,7 @@ Every filesystem must answer three questions:
 
 ### Disk layout
 
-![ext4 disk layout: boot sector followed by block groups, each containing superblock copy, group descriptor, bitmaps, inode table, and data blocks](figures/example.png)
+![ext4 disk layout: boot sector followed by block groups, each containing superblock copy, group descriptor, bitmaps, inode table, and data blocks](figures/ext4-disk-layout.png)
 *Figure 10.5: ext4 disk layout. The filesystem is divided into block groups; each group contains its own metadata (superblock copy, bitmaps, inode table) and data blocks.*
 
 ```text
@@ -459,10 +459,10 @@ Amplification matters for three reasons:
 - **Tail latency.** More I/O means more queue depth and worse
   p99 — the same mechanism Chapter 3 saw in memory pressure.
 
-![Copy-on-write: when a shared page is modified, the kernel copies it to a new location before writing, leaving the original intact](figures/COWplace.png)
+![Copy-on-write: when a shared page is modified, the kernel copies it to a new location before writing, leaving the original intact](figures/cow-place.png)
 *Figure 10.6: Copy-on-write placement. A write to a shared page triggers a copy to a new location; the original remains intact for other readers (or snapshot consumers).*
 
-![Copy-on-write update: the old block is preserved, a new block is written, and the pointer is redirected](figures/COWupdate.png)
+![Copy-on-write update: the old block is preserved, a new block is written, and the pointer is redirected](figures/cow-update.png)
 *Figure 10.7: Copy-on-write update. The old block is preserved for snapshots or crash recovery; the new block is written elsewhere; the pointer tree is updated to reference it. Btrfs and ZFS use this throughout; ext4 uses it only during journal replay.*
 
 Overlay filesystems (Chapter 6) add another layer: a write to a

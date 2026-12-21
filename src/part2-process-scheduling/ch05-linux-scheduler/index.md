@@ -92,7 +92,7 @@ and removal (on sleep) are also O(log n). Cormen et al. (2022) is
 the standard reference for the data structure; `kernel/sched/fair.c`
 is where Linux uses it.
 
-![CFS data structures: the per-CPU rq contains a cfs_rq with a red-black tree of sched_entity nodes ordered by vruntime; the leftmost node is the next to run](figures/cfs_structs_rq_cfsrq_se.svg)
+![CFS data structures: the per-CPU rq contains a cfs_rq with a red-black tree of sched_entity nodes ordered by vruntime; the leftmost node is the next to run](figures/cfs-structs-rq-cfsrq-se.png)
 *Figure 5.1: CFS data structures. Each CPU's `rq` contains a `cfs_rq` with a red-black tree of scheduling entities ordered by `vruntime`. The leftmost node — the most under-served task — is the next to run.*
 
 ### Nice, weight, and CPU share
@@ -155,7 +155,7 @@ are layered on top of `vruntime`:
 deadline as a more principled way to pick among eligible tasks. The
 practical consequences for this book:
 
-![Intuition for vruntime, eligible tasks, and deadlines: Task A has high vruntime (well-served), Task B just woke with low vruntime and earliest deadline, so the scheduler picks B](figures/vruntime_eligible_deadline_intuition.png)
+![Intuition for vruntime, eligible tasks, and deadlines: Task A has high vruntime (well-served), Task B just woke with low vruntime and earliest deadline, so the scheduler picks B](figures/vruntime-eligible-deadline-intuition.png)
 *Figure 5.2: EEVDF intuition. Three tasks with different vruntime values. Task B just woke with the lowest vruntime and the earliest virtual deadline, so the scheduler picks it next. The eligible set excludes tasks that have been over-served relative to their weight.*
 
 - Existing scheduler tracepoints (`sched_wakeup`, `sched_switch`,
@@ -188,7 +188,7 @@ When a task becomes runnable, four things happen:
    Fair (normal tasks), Idle — and the first class with a runnable
    task wins. Almost everything in userspace is Fair.
 
-![Scheduling class chain: pick_next_task walks Deadline → Realtime → Fair → Idle, selecting the first class with a runnable task](figures/sched_class_chain_pick_next_task.svg)
+![Scheduling class chain: pick_next_task walks Deadline → Realtime → Fair → Idle, selecting the first class with a runnable task](figures/sched-class-chain-pick-next-task.png)
 *Figure 5.3: The scheduling class chain. `pick_next_task` walks the classes in strict priority order. Deadline and Realtime always preempt Fair; almost all user-space work lives in the Fair class.*
 
 4. **Switch.** A context switch delivers CPU to the chosen task,
@@ -320,7 +320,7 @@ result in kernel memory without streaming every event to userspace.
 **Cleanup.** `delete(@map[key])` removes one entry; `clear(@map)`
 empties the whole map.
 
-![eBPF tracing measurement pattern: Event 1 (sched_wakeup) stores a timestamp in an eBPF map; Event 2 (sched_switch) looks up the timestamp, computes the delta, and stores the result in an in-kernel histogram; user space reads aggregates](figures/ebpf_latency_recipe.png)
+![eBPF tracing measurement pattern: Event 1 (sched_wakeup) stores a timestamp in an eBPF map; Event 2 (sched_switch) looks up the timestamp, computes the delta, and stores the result in an in-kernel histogram; user space reads aggregates](figures/ebpf-latency-recipe.png)
 *Figure 5.4: The "two events + one state" eBPF recipe. `sched_wakeup` records a timestamp; `sched_switch` computes the delta and pushes it to an in-kernel histogram. User space reads the aggregated result — no per-event streaming required.*
 
 Together those idioms express the canonical scheduler-latency
