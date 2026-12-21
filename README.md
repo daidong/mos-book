@@ -81,7 +81,8 @@ to run experiments in a VM.
 
 | Chapter | Topic | Labs |
 |---------|-------|------|
-| 12 | [Agent Runtimes: A New Substrate for OS Thinking](src/part6-ai-era/ch12-agent-runtimes/index.md) | Lab 12A: Build an Agent Sandbox; Lab 12B: Profile and Optimize a ReAct Agent |
+| 12 | [Agent Runtimes — Safety (Tool Calls as System Calls)](src/part6-ai-era/ch12-agent-runtimes/index.md) | Build an Agent Sandbox |
+| 13 | [Agent Runtimes — Performance (The Runtime as a Server Workload)](src/part6-ai-era/ch13-agent-performance/index.md) | Profile and Optimize a ReAct Agent |
 
 ### Appendices
 

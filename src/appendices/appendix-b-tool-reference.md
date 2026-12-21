@@ -163,7 +163,7 @@ bpftrace one-liners.
 ### `bpftool`
 
 The official kernel tool for inspecting loaded BPF programs and
-maps. Used in Chapter 5's lab to confirm a libbpf tool actually
+maps. Used in Chapter 5 lab to confirm a libbpf tool actually
 attached:
 
 ```bash
@@ -502,7 +502,7 @@ operations. Run `-P 1` and `-P 16` to see the gap.
 
 ### `mc` (MinIO client)
 
-S3-compatible CLI used in Chapter 11 lab Part D:
+S3-compatible CLI used in Chapter 11 lab, Part D:
 
 ```bash
 # Install
@@ -575,7 +575,7 @@ ip -s link show eth0    # per-interface counters
 
 ## B.9 Agent and trace observability
 
-Used in Chapter 12, Lab 12B. None of these need to be installed by
+Used in Chapter 13 lab. None of these need to be installed by
 hand; the lab implements a minimal tracer in 30 lines of Python.
 In production you would use one of:
 

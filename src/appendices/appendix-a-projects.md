@@ -246,7 +246,7 @@ with prior systems experience.
 - Yao, S., et al. (2022). "ReAct: Synergizing Reasoning and
   Acting in Language Models." arXiv:2210.03629.
   (The loop your trace will be measuring; cross-reference
-  Chapter 12 §12.9.)
+  Chapter 13 §13.1.)
 - Aim Security (2025). *EchoLeak: zero-click data exfiltration
   in Microsoft 365 Copilot.* CVE-2025-32711 disclosure.
   (One published failure mode of an agent runtime that didn't

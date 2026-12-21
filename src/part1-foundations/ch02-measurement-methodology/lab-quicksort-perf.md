@@ -2,7 +2,7 @@
 
 > **Estimated time:** 4–5 hours
 >
-> **Prerequisites:** Chapter 2 concepts; Ubuntu environment from Lab 0
+> **Prerequisites:** Chapter 2 concepts; Ubuntu environment from Chapter 1 lab, Part A
 >
 > **Tools used:** `/usr/bin/time -v`, `perf stat`, `/proc`, optional cgroup
 > files, Valgrind (`cachegrind`, `callgrind`, optional `massif`), `gcc`,

@@ -27,7 +27,7 @@ again here):
   `/proc` / `/sys` access; kernel isolation is not the point of
   Docker.
 - **macOS or Windows host tools.** No `/proc`, no `perf`, no
-  cgroups. Xcode and Visual Studio are beautiful, but they do
+  cgroup v2. Xcode and Visual Studio are beautiful, but they do
   not help here.
 
 ## C.2 VM Specifications
@@ -153,9 +153,8 @@ docker run hello-world
 | 10 — Filesystems | `filefrag`, `debugfs`, `fio`, `blktrace` | `sudo apt install e2fsprogs blktrace` |
 | 11 — Distributed storage | Redis, etcd, optional MinIO | `sudo apt install redis-tools` |
 | 12 — Agent runtimes | Python 3.11+, libseccomp | `sudo apt install libseccomp-dev` |
-| 13 — Methodology | No additional tools | — |
 
-## C.6 Kubernetes Tooling (Chapters 7, 9, 11)
+## C.6 Kubernetes Tooling (Chapters 7 and 9)
 
 ### Install `kubectl`
 

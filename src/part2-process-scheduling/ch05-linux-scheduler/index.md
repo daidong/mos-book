@@ -107,8 +107,7 @@ weights. A small slice of it:
 | +19 | 15 | ~1/68× |
 
 If three tasks with weights `w_A`, `w_B`, `w_C` share one CPU,
-CFS allocates each a share proportional to `w_i / Σ w`. Lab 3
-(Chapter 4) used `nice -n 19` to starve a background hog; the
+CFS allocates each a share proportional to `w_i / Σ w`. Chapter 4 lab, Part D used `nice -n 19` to starve a background hog; the
 numbers above are why it worked.
 
 ### Target latency and minimum granularity
@@ -120,6 +119,10 @@ runnable tasks by weight. Tunables:
 - `sched_latency_ns` (default ~6 ms on desktops)
 - `sched_min_granularity_ns` (lower bound per slice, default ~0.75 ms)
 - `sched_wakeup_granularity_ns` (preemption threshold on wakeup)
+
+Defaults vary by kernel and distribution; treat the values above
+as typical desktop defaults, not universal constants. Check the
+tunable on your kernel before quoting it.
 
 Each task's time slice is `sched_latency × weight / Σ weights`,
 clamped below by `min_granularity` to avoid pathological tiny slices
@@ -187,6 +190,7 @@ When a task becomes runnable, four things happen:
 
 ![Scheduling class chain: pick_next_task walks Deadline → Realtime → Fair → Idle, selecting the first class with a runnable task](figures/sched_class_chain_pick_next_task.svg)
 *Figure 5.3: The scheduling class chain. `pick_next_task` walks the classes in strict priority order. Deadline and Realtime always preempt Fair; almost all user-space work lives in the Fair class.*
+
 4. **Switch.** A context switch delivers CPU to the chosen task,
    generating `sched:sched_switch`.
 
@@ -210,36 +214,26 @@ runnable tasks share the CPU, weighted by their weights*. That is
 exactly the number eBPF can estimate from the tracepoints in the
 next section.
 
-### sched_ext: eBPF-based scheduling classes (Linux 6.12+)
-
-Starting with Linux 6.12 in November 2024, the kernel supports
-**sched_ext** — a framework for writing entire scheduling policies
-as eBPF programs (Heo et al., 2024). Instead of observing the
-scheduler from outside, sched_ext lets you *replace* the Fair
-class's pick logic with a BPF program that the verifier checks at
-load time. The merge was contentious; the public mailing-list
-discussion is a useful primary source on what the Linux community
-considers an acceptable scheduler-extension surface.
-
-Three reasons sched_ext matters for this book:
-
-- It validates Chapter 4's separation of policy and mechanism
-  (Lampson, 1983). sched_ext keeps the kernel's context-switch
-  and runqueue mechanism intact; only the pick-next-task policy is
-  pluggable.
-- Production users — Meta has published its `scx_layered` policy
-  for partitioning latency-sensitive front-ends and batch jobs on
-  the same kernel — are already deploying sched_ext for
-  workload-specific scheduling. Google and Oracle have publicly
-  contributed policies of their own.
-- The tracepoints this chapter teaches (`sched_wakeup`,
-  `sched_switch`) still work under sched_ext, because they
-  observe events, not policy internals. Nothing in the lab
-  changes.
-
-We will not write a sched_ext scheduler in this book, but
-understanding CFS/EEVDF is the prerequisite for understanding what
-sched_ext replaces and why.
+> **Deep dive: sched_ext — eBPF-based scheduling classes
+> (Linux 6.12+).** Starting with Linux 6.12, the kernel supports
+> **sched_ext**, a framework for writing entire scheduling policies
+> as eBPF programs (Heo et al., 2024). Instead of observing the
+> scheduler from outside, sched_ext lets you *replace* the Fair
+> class's pick logic with an eBPF program that the verifier checks
+> at load time.
+>
+> It validates Chapter 4's separation of policy and mechanism
+> (Lampson, 1983): sched_ext keeps the kernel's context-switch and
+> runqueue mechanism intact; only the pick-next-task policy is
+> pluggable. Meta has published its `scx_layered` policy as a
+> production example of partitioning latency-sensitive front-ends
+> and batch jobs on the same kernel (not evaluated in this book).
+> The tracepoints this chapter teaches (`sched_wakeup`,
+> `sched_switch`) still work under sched_ext, because they observe
+> events, not policy internals — nothing in the lab changes. We do
+> not write a sched_ext scheduler in this book, but understanding
+> CFS/EEVDF is the prerequisite for understanding what sched_ext
+> replaces and why.
 
 ## 5.3 Tracing the scheduler with eBPF
 
@@ -310,7 +304,7 @@ investigations.
 tracepoint:sched:sched_switch / comm == "bash" / { @c = count(); }
 ```
 
-**State.** Store per-PID or per-TID information in a BPF map.
+**State.** Store per-PID or per-TID information in an eBPF map.
 
 ```bpftrace
 tracepoint:sched:sched_wakeup { @ts[args->pid] = nsecs; }
@@ -326,7 +320,7 @@ result in kernel memory without streaming every event to userspace.
 **Cleanup.** `delete(@map[key])` removes one entry; `clear(@map)`
 empties the whole map.
 
-![eBPF tracing measurement pattern: Event 1 (sched_wakeup) stores a timestamp in a BPF map; Event 2 (sched_switch) looks up the timestamp, computes the delta, and stores the result in an in-kernel histogram; user space reads aggregates](figures/ebpf_latency_recipe.png)
+![eBPF tracing measurement pattern: Event 1 (sched_wakeup) stores a timestamp in an eBPF map; Event 2 (sched_switch) looks up the timestamp, computes the delta, and stores the result in an in-kernel histogram; user space reads aggregates](figures/ebpf_latency_recipe.png)
 *Figure 5.4: The "two events + one state" eBPF recipe. `sched_wakeup` records a timestamp; `sched_switch` computes the delta and pushes it to an in-kernel histogram. User space reads the aggregated result — no per-event streaming required.*
 
 Together those idioms express the canonical scheduler-latency
@@ -376,10 +370,11 @@ tracepoint:sched:sched_switch / @ts[args->next_pid] / {
 Produces one histogram per `comm`, so you can see which program is
 living in the tail.
 
-### A production debugging example
+### A production debugging example (illustrative)
 
 The recipe above is the standard first step in production scheduler
-debugging. A concrete use: an inference-serving team sees p99 latency
+debugging. The following is an illustrative worked example — not a
+measured production capture: an inference-serving team sees p99 latency
 spike from 12 ms to 80 ms on a 64-core host at ~40 % average CPU.
 They attach a one-liner:
 
@@ -412,7 +407,7 @@ histogram in seconds. For longer investigations you usually want:
 - precise field selection
 - the ability to build up state across many probes
 
-That is where a **libbpf**-based program comes in: C code with BPF
+That is where a **libbpf**-based program comes in: C code with eBPF
 sections, a user-space loader, a ring buffer for events. The
 `schedlab` tool in the lab is exactly this — a minimal libbpf
 program that attaches to the scheduler tracepoints and writes
@@ -426,19 +421,8 @@ The NUMA-pinning vignette above shows what one team did on one
 host. The platform-level version of the same problem is what
 hyperscalers do across millions of cores: they observe the
 scheduler with the same tracepoints, then *enforce* placement
-through `cpuset` cgroups so that observation becomes guarantee.
-Three documented patterns are worth naming because each one is the
-production interpretation of a Chapter 4–7 mechanism:
-
-- **AWS Nitro / Firecracker hypervisor pinning.** Each Nitro
-  hypervisor reserves dedicated CPUs for the platform (network,
-  storage, telemetry) and exposes only the remaining cores to the
-  guest VM. The reservation uses `cpuset` cgroups to fence the
-  platform threads off the guest cores (Agache et al., 2020).
-  Without it, every guest's p99 would carry the variance of every
-  host-side packet interrupt and EBS I/O completion. The published
-  sub-millisecond IO jitter on a c7i instance is unreachable
-  without this isolation.
+through `cpuset` cgroup v2 so that observation becomes guarantee.
+One documented pattern illustrates the mechanism:
 
 - **Google Borg / Kubernetes static CPU manager.** Borg's
   scheduler reserves whole physical cores for *latency-sensitive*
@@ -450,23 +434,15 @@ production interpretation of a Chapter 4–7 mechanism:
   the shared pool. This is the production interpretation of
   Chapter 7's QoS classes: the class label is a cgroup-membership
   decision that decides which CFS runqueue your workload competes
-  on.
+  on. (Other hypervisor- and inference-pinning examples use the
+  same `cpuset` + NUMA mechanism; they are omitted here rather
+  than quoted without a verifiable production source.)
 
-- **NUMA-aware pinning for ML inference.** Meta's Llama serving
-  fleet pins inference workers per NUMA node so that the model
-  weights, the KV cache, and the worker thread all live on one
-  socket. Cross-socket access on a modern Xeon costs ~2–3× the
-  memory latency of local access; for bandwidth-bound decode
-  loops, that ratio is the difference between meeting and missing
-  TTFT SLO. The kernel-side support is straightforward
-  (`numactl`, `cpuset.mems`); the discipline is in keeping the
-  binding correct as the worker pool resizes.
-
-Three platforms, one mechanism: `cpuset` cgroups plus NUMA binding
-turn a shared multi-tenant box into something that behaves like a
-private one for the tenants that need it. The lab's eBPF tracing is
-the same observation tool the platform teams use to validate that
-the binding actually has the intended effect. "We set
+One mechanism, `cpuset` cgroup v2 plus NUMA binding, turns a
+shared multi-tenant box into something that behaves like a
+private one for the tenants that need it. The lab's eBPF tracing
+is the same observation tool the platform teams use to validate
+that the binding actually has the intended effect. "We set
 `cpuset.cpus = 0-3`" and "`sched_migrate_task` no longer fires
 across the boundary" are two independent signals that together
 close the evidence loop à la Chapter 3 §3.6.
@@ -476,7 +452,7 @@ close the evidence loop à la Chapter 3 §3.6.
 Putting the recipe and tools together, the measurement procedure is
 four lines long:
 
-1. Attach to `sched_wakeup`; store `nsecs` keyed by `pid` in a BPF
+1. Attach to `sched_wakeup`; store `nsecs` keyed by `pid` in an eBPF
    map.
 2. Attach to `sched_switch`; when the `next_pid` has a stored
    wakeup time, compute `nsecs - wakeup_time` and emit it (via
@@ -488,7 +464,7 @@ four lines long:
 `schedlab --mode latency --duration 20 --output latency.csv` does
 exactly this and produces one row per observed scheduling event.
 
-Cross-check with the probe from Chapter 4's lab: the p99 reported by
+Cross-check with the probe from Chapter 4 lab: the p99 reported by
 `schedlab` should agree with `wakeup_lat`'s percentile to within
 measurement noise. If they disagree sharply, either the eBPF tool is
 misattributing events (common if the task's wakeups coalesce
@@ -506,7 +482,14 @@ you which task got each scheduling slot. Tracking runtime per task
 CPU share ≈ run_time / (run_time + wait_time)
 ```
 
-for each task. In a CFS world, CPU shares should be proportional to
+for each task. *Applicability conditions:* this is a runnable-time
+share, not a wall-clock share. It is meaningful only when both
+tasks are continuously runnable over the same observation window,
+on the same CPU(s), with constant weights, and when blocked /
+sleeping time (not counted in `wait_time`), interrupts, and
+migrations are negligible. Outside those conditions, use the
+per-task accounting in Chapter 5 lab, Part C instead of inferring a
+share from one wakeup/switch pair. In a CFS world, CPU shares should be proportional to
 weights. If you launch two `stress-ng --cpu 1` workers with `nice=0`
 and `nice=10`, their shares should come out roughly `1 : (1024/110) ≈
 9.3 : 1`. The lab walks through this experiment.
@@ -538,15 +521,17 @@ Two practical rules keep the observer effect small:
 2. **Keep per-event logic minimal.** No printing from the hot path.
    No userspace callouts. No expensive map lookups.
 
-In this lab, with in-kernel histograms and no streaming, you should
+In Chapter 5 lab, with in-kernel histograms and no streaming, you should
 see less than ~1 µs per event of added cost and less than a few
-percent total CPU overhead even on a busy system. The optional Part D
-measures this directly.
+percent total CPU overhead even on a busy system — an illustrative
+expectation that depends on kernel, event rate, filters, and CPU,
+not a guarantee. The optional Part D of Chapter 5 lab measures
+this directly.
 
 > **Warning:** Streaming scheduler events without any filter on a
 > busy host can easily consume 5–20 % of a CPU and distort the very
-> p99 you are trying to measure. Always start with filters (`pid`,
-> `comm`, cgroup) or aggregations.
+> p99 you are trying to measure (illustrative range; measure on your
+> host). Always start with filters (`pid`, `comm`, cgroup v2) or aggregations.
 
 ### VM reality check
 
@@ -579,7 +564,7 @@ Key takeaways from this chapter:
 
 ## Further Reading
 
-### CFS, EEVDF, and sched_ext
+### Essential reading (8)
 
 - Molnar, I. (2007). *CFS Scheduler Design.*
   <https://www.kernel.org/doc/Documentation/scheduler/sched-design-CFS.rst>
@@ -591,40 +576,34 @@ Key takeaways from this chapter:
   the fair scheduler." Linux kernel patch series; merged in v6.6.
 - Heo, T., Vernet, D., et al. (2024). "sched_ext: Extensible
   scheduling class for the Linux kernel." Linux Plumbers Conference.
-- Wong, C. S., et al. (2008). "Towards Achieving Fairness in the
-  Linux Scheduler." *ACM SIGOPS OSR*. (Pre-CFS critique that
-  motivated the rewrite.)
-- Cormen, T. H., Leiserson, C. E., Rivest, R. L., & Stein, C.
-  (2022). *Introduction to Algorithms*, 4th ed. MIT Press.
-  Chapter 13 (red-black trees).
-
-### eBPF
-
 - McCanne, S., & Jacobson, V. (1993). "The BSD Packet Filter: A New
   Architecture for User-Level Packet Capture." *USENIX Winter*.
 - Fleming, M. (2017). "A thorough introduction to eBPF." LWN.net.
   <https://lwn.net/Articles/740157/>
 - Gregg, B. (2019). *BPF Performance Tools.* Addison-Wesley.
   Chapters 1–3, Chapter 6 (CPUs), Chapter 8 (File Systems).
+- Verma, A., Pedrosa, L., Korupolu, M., et al. (2015). "Large-scale
+  cluster management at Google with Borg." *EuroSys*.
+  <https://doi.org/10.1145/2741948.2741964>
+
+### Further / advanced reading
+
+- Wong, C. S., et al. (2008). "Towards Achieving Fairness in the
+  Linux Scheduler." *ACM SIGOPS OSR*. (Pre-CFS critique that
+  motivated the rewrite.)
+- Cormen, T. H., Leiserson, C. E., Rivest, R. L., & Stein, C.
+  (2022). *Introduction to Algorithms*, 4th ed. MIT Press.
+  Chapter 13 (red-black trees).
 - Calavera, D., & Fontana, L. (2019). *Linux Observability with
   BPF.* O'Reilly.
 - Nakryiko, A. "BPF Portability and CO-RE."
   <https://nakryiko.com/posts/bpf-portability-and-co-re/>
-
-### Datacenter and platform context
-
-- Verma, A., Pedrosa, L., Korupolu, M., et al. (2015). "Large-scale
-  cluster management at Google with Borg." *EuroSys*.
-  <https://doi.org/10.1145/2741948.2741964>
 - Agache, A., Brooker, M., et al. (2020). "Firecracker: Lightweight
   virtualization for serverless applications." *NSDI*.
 - Tang, C., Yu, K., Veeraraghavan, K., et al. (2020). "Twine:
   A Unified Cluster Management System for Shared Infrastructure."
   *OSDI*. (Meta's Borg-equivalent; describes per-NUMA pinning at
   fleet scale.)
-
-### Kernel sources and docs
-
 - Linux kernel: `kernel/sched/fair.c`, `kernel/sched/core.c`,
   `kernel/sched/ext.c`.
 - bpftrace reference:

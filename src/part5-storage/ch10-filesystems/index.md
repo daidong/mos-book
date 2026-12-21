@@ -37,7 +37,10 @@ system that needs its state to survive a power failure:
 
 - A database writes its write-ahead log with `fsync` every commit.
 - etcd (Chapter 8) writes its Raft log with `fsync` per entry —
-  which is why write latency is 2–8 ms.
+  which is why write latency is typically 2–8 ms on a dedicated SSD
+  (Chapters 8 and 11 quote a broader 2–10 ms typical range; both are
+  order-of-magnitude guides that vary with device and load, not
+  measurements; Chapter 11 lab, Part C, measures it on your hardware).
 - A container runtime copies image layers on first write
   (OverlayFS), which can produce enormous bursts of disk I/O.
 - A queue (Kafka, Redis AOF) chooses between synchronous,
@@ -58,7 +61,12 @@ through the same syscalls: `open`, `read`, `write`, `close`,
 an indirection layer that dispatches each syscall to the
 underlying filesystem's implementation. Same pattern as the
 scheduler class chain from Chapter 5: one interface, many
-backends.
+backends. In practice, ext4 is the common default on general-purpose Linux;
+xfs is often picked for large, high-throughput file workloads and btrfs for
+workloads that need copy-on-write snapshots and checksumming. Those are
+starting points, not rules: §10.4 focuses on ext4 because its block-group,
+extent, and journal design exposes the tradeoffs the others also make in
+different forms.
 
 ### Four core objects
 
@@ -220,15 +228,13 @@ of this (major faults); §10.5 will show the device side.
 
 ext4 is the default filesystem on Ubuntu, Debian, and RHEL. It
 descends from the FFS lineage (McKusick et al., 1984; FFS →
-ext2 → ext3 → ext4) and incorporates forty years of
-filesystem-design lessons. The line of descent is worth
-naming: McKusick's *A Fast File System for UNIX* introduced
-block groups and the layout strategy ext4 still uses; Hagmann's
-*Reimplementing the Cedar File System* (1987) introduced
-write-ahead logging for crash consistency; Rosenblum &
-Ousterhout's *Log-Structured File System* (1992) took the WAL
-idea further and motivated the LSM trees of Chapter 11. The
-ext4 we run today is the synthesis.
+ext2 → ext3 → ext4). Hagmann's write-ahead logging (1987) and
+Rosenblum & Ousterhout's log-structured file system (1992)
+supplied the journaling and append-only ideas discussed below
+and in Chapter 11. Figures 10.3–10.4 preview the FFS
+block-group idea ext4 inherits; the *Disk layout* subsection
+below gives the canonical description, so the layout is
+described once, there.
 
 ![FFS cylinder group layout: each group contains a superblock copy, group descriptor, bitmaps, inode table, and data blocks](figures/FFS.png)
 *Figure 10.3: The FFS (Fast File System) cylinder-group layout that ext4 inherits. Keeping inodes and data blocks in the same group reduces seeks on rotational media and improves locality on SSDs.*
@@ -293,8 +299,8 @@ File size of largefile.dat is 104857600 (25600 blocks of 4096 bytes)
 ```
 
 One extent of length 25 600 = near-perfect allocation. A
-fragmented file shows many small extents; the lab has you
-produce such a file deliberately.
+fragmented file shows many small extents; Chapter 10 lab,
+Part A, has you produce such a file deliberately.
 
 ### Delayed allocation
 
@@ -345,6 +351,12 @@ window cannot leave you with metadata that points at garbage.
 | `O_SYNC` | Every write blocks for stable storage | 0.5–10 ms per write |
 | `O_DIRECT` | Bypass page cache (**not** durability) | 100 µs–1 ms |
 
+These latencies are order-of-magnitude guides for a local SSD
+with a device write cache, not guarantees: tmpfs, NVMe, and
+network volumes behave differently, and queueing from other
+processes can dominate. Measure on your own stack with the
+Chapter 10 lab, Parts C–D.
+
 Two common misconceptions:
 
 - **`O_DIRECT` is not a durability primitive.** It bypasses the
@@ -372,8 +384,9 @@ internal write cache that the kernel must explicitly flush.
 
 ### The bimodal latency distribution
 
-Measured fsync latency is almost never a tight distribution. A
-typical shape looks like:
+Measured fsync latency is almost never a tight distribution.
+The following is an illustrative shape, not a measurement from
+a single device:
 
 ```text
 │ ████                        p50 ≈ 0.5 ms
@@ -420,6 +433,12 @@ build on top of fsync, test the actual stack.
 
 Your application writes 4 KB. The device writes more. The ratio
 is the **write amplification factor (WAF)**:
+
+> **Illustrative worked example.** The numbers below are a
+> teaching calculation, not a measurement. Journal, inode, and
+> bitmap costs depend on file size, mount options, and the
+> device's flash translation layer, and the 8–16 KB total is an
+> order-of-magnitude estimate.
 
 ```text
 Application write:          4 KB
@@ -475,7 +494,8 @@ Five tools cover almost every investigation:
 
 A practical investigation recipe:
 
-1. Record application-side latency (the lab's `write_latency.c`).
+1. Record application-side latency (Chapter 10 lab, Part C,
+   `write_latency.c`).
 2. Cross-check with `iostat` — did `await` spike at the same
    time?
 3. Cross-check with `/proc/meminfo` — was `Dirty` building up
@@ -510,7 +530,7 @@ Key takeaways from this chapter:
 
 ## Further Reading
 
-### Foundational filesystem design
+### Essential (read first)
 
 - Arpaci-Dusseau, R. H., & Arpaci-Dusseau, A. C. (2018).
   *Operating Systems: Three Easy Pieces.* Part III (Persistence).
@@ -524,28 +544,25 @@ Key takeaways from this chapter:
 - Rosenblum, M., & Ousterhout, J. K. (1992). "The Design and
   Implementation of a Log-Structured File System." *ACM TOCS,*
   10(1). (LFS — the conceptual ancestor of LSM trees.)
-- Ganger, G. R., et al. (2000). "Soft Updates: A Solution to
-  the Metadata Update Problem in File Systems." *ACM TOCS,*
-  18(2). (BSD's alternative to journaling.)
 - Rodeh, O., Bacik, J., & Mason, C. (2013). "BTRFS: The Linux
   B-Tree Filesystem." *ACM TOS,* 9(3).
-
-### Crash consistency and the fsync contract
-
-- Prabhakaran, V., et al. (2005). "IRON File Systems." *SOSP.*
-  (Filesystem behavior under disk faults.)
 - Pillai, T. S., et al. (2014). "All File Systems Are Not Created
   Equal: On the Complexity of Crafting Crash-Consistent
   Applications." *OSDI.*
   <https://www.usenix.org/conference/osdi14/technical-sessions/presentation/pillai>
 - Corbet, J. (2018). "PostgreSQL's fsync() Surprise." LWN.net.
   <https://lwn.net/Articles/752063/>
+- Linux kernel: `Documentation/filesystems/ext4.rst`.
+
+### Advanced
+
+- Ganger, G. R., et al. (2000). "Soft Updates: A Solution to
+  the Metadata Update Problem in File Systems." *ACM TOCS,*
+  18(2). (BSD's alternative to journaling.)
+- Prabhakaran, V., et al. (2005). "IRON File Systems." *SOSP.*
+  (Filesystem behavior under disk faults.)
 - PostgreSQL wiki: *Fsync Errors.*
   <https://wiki.postgresql.org/wiki/Fsync_Errors>
-
-### Linux internals
-
-- Linux kernel: `Documentation/filesystems/ext4.rst`.
 - Linux kernel: `Documentation/filesystems/vfs.rst`.
 - Bonwick, J., & Moore, B. (2008). *ZFS: The Last Word in
   Filesystems.* Sun Microsystems. (The end-to-end checksum

@@ -15,10 +15,11 @@
 > - Build an evidence chain with supporting signals, an explicit exclusion
 >   check, and a verification plan
 
-At 01:47, an order service starts violating its latency SLO. The service is
-not down. Its median request still completes in 3 ms. CPU is only moderately
-busy. The dashboard looks almost boring until one line stands out: p99 has
-jumped from 20 ms to 540 ms.
+At 01:47, an order service starts violating its latency SLO (this opening
+scenario is illustrative — a synthetic vignette, not a record of a real
+production event). The service is not down. Its median request still
+completes in 3 ms. CPU is only moderately busy. The dashboard looks almost
+boring until one line stands out: p99 has jumped from 20 ms to 540 ms.
 
 This chapter walks one specific path into that symptom. A service's
 working set has grown close to its memory limit, the kernel reclaims
@@ -43,7 +44,9 @@ behavior, such as request latency or error rate. A **service level objective**
 complete under 100 ms." In latency work, percentiles usually align better
 with SLOs than averages do.
 
-Suppose a service reports these numbers:
+**Example A (illustrative).** Suppose a service reports these numbers —
+a synthetic percentile summary used only to show the shape of a tail, not
+a measurement from a named system:
 
 | Metric | Value |
 |---|---:|
@@ -68,7 +71,8 @@ So a page composed of many individually "good" services can still feel slow
 most of the time. Dean and Barroso called this problem *the tail at scale*:
 large fan-out turns rare component delays into common user-visible delays.
 
-A quick histogram makes the same point more concretely:
+A quick histogram for the same illustrative Example A makes the same
+point more concretely:
 
 | Latency bucket | Requests out of 10,000 |
 |---|---:|
@@ -81,8 +85,14 @@ A quick histogram makes the same point more concretely:
 Most requests are fine. A small slow tail dominates the operational story.
 That is the normal shape of production latency bugs.
 
+**Example B (illustrative, distinct from Example A).** Figure 3.2 shows a
+second, independent synthetic distribution — p50 at 5 ms and p99 at
+200 ms, unlike Example A's p50 of 3 ms and p99 of 150 ms. Do not compare
+the two examples as measurements of the same service; each illustrates the
+same point with different numbers.
+
 ![Latency distribution histogram with percentile markers showing p50 at 5ms, average at 15ms, p95 at 50ms, p99 at 200ms, and p99.9 at 500ms](figures/latency_distribution_percentiles.png)
-*Figure 3.2: A typical long-tail latency distribution. The median looks healthy. The mean is already misleading. The p99 and p99.9 reveal the user-facing risk.*
+*Figure 3.2: A second illustrative long-tail latency distribution (Example B). The median looks healthy. The mean is already misleading. The p99 and p99.9 reveal the user-facing risk.*
 
 > **Key insight:** Tail latency usually comes from a mostly healthy fast
 > path plus a rare slow path with a large fixed cost. The average hides
@@ -170,6 +180,13 @@ response time in the idealized M/M/1 model is proportional to:
 As `λ` approaches `μ`, a small load increase causes a large latency increase.
 The exact formula is model-specific; the lesson is general. High utilization
 leaves little slack for bursts, variance, or rare slow operations.
+
+A concrete, idealized M/M/1 example makes the nonlinearity visible. Let a
+single server complete one request every 10 ms, so `μ = 100` requests/s.
+Mean response time is `1 / (μ − λ)`: at `λ = 90` requests/s (`ρ = 0.9`) it
+is 100 ms; at `λ = 99` (`ρ = 0.99`) it is 1,000 ms. A 10% load increase
+produces a 10× latency increase. Real servers are not M/M/1, but the
+cliff near saturation is the phenomenon to recognize.
 
 For memory pressure, the "server" may be the kernel path that frees a frame
 or the device path that supplies a faulted page. Most requests do not enter
@@ -261,9 +278,8 @@ Then collect evidence for one and an exclusion check for the other.
 Metrics tell you that something changed. They do not always tell you why a
 request waited. For this chapter, the trace can be minimal: the service tells
 you p99 is high, and host counters tell you whether the memory fault path was
-active. Later chapters use richer distributed tracing systems such as Dapper,
-X-Trace, Canopy, and OpenTelemetry to reconstruct request paths across many
-services.
+active. Later chapters use richer distributed tracing (Dapper, X-Trace,
+OpenTelemetry) to reconstruct request paths across many services.
 
 A **trace** is a record of one request. A **span** is one timed operation
 inside that request, such as an RPC call, queue commit, database query, or
@@ -277,7 +293,7 @@ a diagnosis you can defend.
 
 A good evidence chain has this form:
 
-1. **Symptom:** p99 rose from 5 ms to 180 ms at 01:47.
+1. **Symptom:** p99 rose from 20 ms to 540 ms at 01:47.
 2. **Hypothesis:** memory pressure is forcing major faults.
 3. **Signal 1:** memory usage is near the cgroup limit.
 4. **Signal 2:** `pgmajfault` or per-process major faults increased sharply.
@@ -304,6 +320,14 @@ A short operational map:
 *Figure 3.4: The target structure for an incident write-up is symptom → hypotheses → two supporting signals → one exclusion check → diagnosis → mitigation and verification. The exclusion step turns a plausible story into a defensible one.*
 
 ## 3.7 Worked incident: memory pressure and p99 spikes
+
+> **Note:** This worked incident is **illustrative** — a synthetic,
+> reconstructed example built from typical signals, not a record of a
+> real production event. The counters, sample outputs, and before/after
+> numbers are chosen to show the shape of the diagnosis; they are not
+> measurements from a named service. The `pgmajfault` / min values in
+> the verification table are per-minute rates over a fixed interval,
+> not cumulative counter readings.
 
 Imagine this alert:
 
@@ -343,9 +367,14 @@ pgfault    81219310
 pgmajfault    34127
 ```
 
-If baseline `pgmajfault` was roughly 3,000 for the same interval, this is a
-strong signal that the slow path involves storage-backed page supply rather
-than ordinary compute.
+`/proc/vmstat` counters are cumulative since boot, not interval counts, so
+a single reading cannot show a rate. Take two readings a fixed interval
+apart (for example, five minutes) and compare the *delta*: a baseline delta
+of roughly 3,000 `pgmajfault` over the same five-minute interval against
+a current delta an order of magnitude larger is a strong signal that the
+slow path involves storage-backed page supply rather than ordinary compute.
+A per-cgroup delta from `memory.stat` attributes the same signal to one
+container instead of the whole host.
 
 ### Step 4: Exclude the obvious rival
 
@@ -442,28 +471,45 @@ Key takeaways from this chapter:
 
 ## Further Reading
 
+### Essential
+
 - Dean, J., & Barroso, L. A. (2013). "The Tail at Scale." *Communications of
   the ACM*, 56(2). <https://doi.org/10.1145/2408776.2408794>
+
 - Dean, J. (2012). "Achieving Rapid Response Times in Large Online Services."
+
 - Harchol-Balter, M. (2013). *Performance Modeling and Design of Computer
   Systems: Queueing Theory in Action*. Cambridge University Press.
+
 - Denning, P. J., & Buzen, J. P. (1978). "The Operational Analysis of
   Queueing Network Models." *ACM Computing Surveys*.
   <https://doi.org/10.1145/356733.356735>
+
+- Gregg, B. (2020). *Systems Performance*, 2nd ed. Addison-Wesley.
+
+- Gregg, B. "The USE Method." <https://www.brendangregg.com/usemethod.html>
+
+- Grafana Labs. "The RED Method: How to Instrument Your Services."
+  <https://grafana.com/blog/the-red-method-how-to-instrument-your-services/>
+
+- Beyer, B., Jones, C., Petoff, J., & Murphy, N. R. (eds.). (2016). *Site
+  Reliability Engineering*. O'Reilly. <https://sre.google/sre-book/table-of-contents/>
+
+### Advanced
+
 - Sigelman, B., Barroso, L. A., Burrows, M., Stephenson, P., Plakal, M.,
   Beaver, D., Jaspan, S., & Shanbhag, C. (2010). "Dapper, a Large-Scale
   Distributed Systems Tracing Infrastructure."
+
 - Fonseca, R., Porter, G., Katz, R. H., Shenker, S., & Stoica, I. (2007).
   "X-Trace: A Pervasive Network Tracing Framework." *NSDI*.
+
 - Kaldor, J., et al. (2017). "Canopy: An End-to-End Performance Tracing and
   Analysis System." *SOSP*. <https://doi.org/10.1145/3132747.3132749>
-- Gregg, B. (2020). *Systems Performance*, 2nd ed. Addison-Wesley.
-- Gregg, B. "The USE Method." <https://www.brendangregg.com/usemethod.html>
-- Grafana Labs. "The RED Method: How to Instrument Your Services."
-  <https://grafana.com/blog/the-red-method-how-to-instrument-your-services/>
-- Beyer, B., Jones, C., Petoff, J., & Murphy, N. R. (eds.). (2016). *Site
-  Reliability Engineering*. O'Reilly. <https://sre.google/sre-book/table-of-contents/>
+
 - Tene, G. "How NOT to Measure Latency."
   <https://www.youtube.com/watch?v=lJ8ydIuPFeU>
+
 - HdrHistogram: <https://github.com/HdrHistogram/HdrHistogram>
+
 - OpenTelemetry documentation: <https://opentelemetry.io/docs/>

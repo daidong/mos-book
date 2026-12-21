@@ -1,14 +1,14 @@
-# Lab 12B: Profile and Optimize a ReAct Agent
+# Lab 13: Profile and Optimize a ReAct Agent
 
 > **Estimated time:** 4–6 hours
 >
-> **Prerequisites:** Chapter 12 §12.9–12.13; Chapter 2
+> **Prerequisites:** Chapter 13 (§§13.1–13.5); Chapter 2
 > (measurement methodology); Python 3.10+ with `asyncio`;
 > familiarity with `time.perf_counter` and JSONL files
 >
 > **Tools used:** Python standard library only (`asyncio`,
 > `json`, `time`, `hashlib`, `uuid`, `contextvars`); the starter
-> skeleton in `code/ch12-react-perf/`; optionally `matplotlib`
+> skeleton in `code/ch13-agent-performance/`; optionally `matplotlib`
 > for waterfall plots
 
 ## Objectives
@@ -39,10 +39,10 @@ prefill and decode) and **local tools** (file read, word count,
 classify, summarize). No API keys, no network, no `pip install`.
 Everything reproduces deterministically on a laptop.
 
-The starter code lives in `code/ch12-react-perf/`:
+The starter code lives in `code/ch13-agent-performance/`:
 
 ```text
-code/ch12-react-perf/
+code/ch13-agent-performance/
 ├── agent.py        # baseline (do not edit; copy)
 ├── tracer.py       # 30-line OTel-shaped span recorder
 ├── waterfall.py    # text waterfall renderer
@@ -61,7 +61,7 @@ render a waterfall, and diagnose the trace.
 ### 1.1 Sanity-check the baseline
 
 ```bash
-cd code/ch12-react-perf
+cd code/ch13-agent-performance
 python3 agent.py
 # answer  : Three docs analyzed.
 # messages: 16
@@ -493,14 +493,14 @@ grep '"tool.cache": "miss"' traces/cached.jsonl | wc -l
 2. **One paragraph:** *"What would go wrong if you also cached
    `classify_flaky`?"* Hint: think about what cache hits do to
    the *distribution* of observed latencies and to the trace
-   patterns from §12.11.
+   patterns from §13.3.
 3. **One sentence:** *"Which term in the latency identity does
    the cache attack here?"* — and check it against your numbers.
 
 ## Final Deliverable: `perf_report.md`
 
 ```text
-# Lab 12B Report
+# Lab 13 Report
 
 Name: ...
 Date: ...
@@ -630,7 +630,7 @@ hope, not a proof.
 - **Spans are missing parent links under `asyncio.gather`.** The
   starter `tracer.py` uses `contextvars.ContextVar`; if you
   rewrote it with a shared list, switch back. See the
-  README in `code/ch12-react-perf/`.
+  README in `code/ch13-agent-performance/`.
 - **Wall time is much higher than 6.1 s on baseline.** The mock
   LLM's `decode_s` defaults to 0.7 s. If your laptop is slow,
   drop it to 0.3 s — but report the constant you used.

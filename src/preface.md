@@ -112,32 +112,34 @@ The book is in six parts:
   Raft, etcd) and cluster-level scheduling.
 - **Part V (Chapters 10–11)** covers local and distributed storage: the
   page cache, ext4, fsync, Redis durability, and object storage.
-- **Part VI (Chapter 12)** applies OS concepts to AI agent runtimes
-  through two lenses: safety (tool calls as syscalls) and performance
-  (agent runtime as server workload).
+- **Part VI (Chapters 12–13)** applies OS concepts to AI agent
+  runtimes through two lenses: safety (tool calls as syscalls) in
+  Chapter 12 and performance (agent runtime as server workload) in
+  Chapter 13.
 
-Parts I–III should be read in order. Parts IV and V can be read in
-either order. Part VI assumes Parts I–III. The capstone projects in
+Read the parts in order. Parts IV and V have hard dependencies:
+Chapter 9 requires the etcd and Raft material in Chapter 8, and
+Chapter 11 requires the storage material in Chapter 10 and the
+consensus material in Chapter 8. Part VI assumes Parts I–III,
+and Chapter 13 should follow Chapter 12.
+The capstone projects in
 Appendix A synthesize material across parts and expect students to
 apply the evidence contract from Chapter 3 and the environment-pinning
 practices in Appendix C.
 
 ## A Note on the Literature
 
-The pedagogical choices here are informed by several strands of recent
-work. Ebling's 2024 survey of OS instructors and course designs (ACM
-TOCE, 10.1145/3688853) shows that the classical mechanism set — system
-calls, processes, concurrency, scheduling, virtual memory, file systems,
-performance evaluation — remains the center of gravity in OS education
-even as platforms evolve. Work on generative AI in computing classrooms
-(Prather et al. 2023; Denny et al. 2024; Borges et al. 2024) reports
-that students use AI tools regardless of policy, that scaffolded use
-outperforms prohibition, and that assessment must shift from artifacts
-toward reasoning. The hands-on systems-education papers (Gebhard et al.
-2024 on RISC-V teaching OS; Gu, Liu, and Zhao 2024 on the miniOS pilot
-with oral defenses; Trivedi et al. 2024 on reviving storage education)
-report that the strongest courses combine the classical mechanism set
-with updated platforms and evidence-centered assessment.
+Three strands of recent work inform the choices here. Ebling's 2024
+survey of OS instructors (ACM TOCE, 10.1145/3688853) shows the classical
+mechanism set — system calls, processes, scheduling, virtual memory,
+file systems, performance evaluation — still anchors OS education.
+Studies of generative AI in computing classrooms (Prather et al. 2023;
+Denny et al. 2024; Borges et al. 2024) find students use AI tools
+regardless of policy, and that scaffolded use with reasoning-based
+assessment works better than prohibition. Hands-on systems-education
+studies (Gebhard et al. 2024; Gu, Liu, and Zhao 2024; Trivedi et al.
+2024) similarly favor classical mechanisms on updated platforms, with
+evidence-centered assessment.
 
 Keep the OS core, modernize the contexts, make instrumentation central,
 and design assessment to remain meaningful when AI is in the room. That

@@ -50,11 +50,20 @@ relevant dimension:
 | Networked DB (Postgres) | 1–10 ms | Replicated (2PC/log ship) | Limited | SSD-priced |
 | Object store (S3) | 50–200 ms | 11 nines (erasure coded) | Effectively unlimited | Cheap |
 
+The ranges above are order-of-magnitude guides for local or
+same-region hardware, not guarantees: etcd and database
+latency depend on the SSD and cluster load, and object-store
+latency and price depend on region and storage class. The
+Chapter 11 lab, Parts A and C, measures the Redis and etcd
+rows on your own machine.
+
 No system wins on every dimension. **The tradeoffs are the
 lesson.**
 
 ![Storage design map positioning Redis, etcd, LSM-based systems, and object stores on axes of latency, durability, consistency, and cost](figures/design-map.svg)
-*Figure 11.1: The storage design landscape. Each system occupies a different region of the latency–durability–consistency–cost space. No single design wins everywhere.* A cache is fast and lossy; an object store is slow and
+*Figure 11.1: The storage design landscape. Each system occupies a different region of the latency–durability–consistency–cost space. No single design wins everywhere.*
+
+A cache is fast and lossy; an object store is slow and
 nearly indestructible; everything in between is a negotiation.
 
 A recurring pattern: every layer above local ext4 is built *on
@@ -64,6 +73,20 @@ log through ext4. Every chapter of this book has been preparing
 for this one — if you want to know why etcd's write latency is 2–
 10 ms, you need all of Chapters 8 (Raft), 10 (fsync + journal),
 and the numbers from Chapter 2 (SSD vs DRAM).
+
+### Choosing a system at a glance
+
+A compressed decision table, by problem (preview — §§11.2–11.7 justify each row):
+
+| Need | Choose |
+|---|---|
+| "Sub-millisecond latency, data small, loss tolerable" | Redis |
+| "Strong consistency across a few KB" | etcd |
+| "A durable WAL for my own database" | Local FS + `fsync` |
+| "Relational queries with ACID" | Postgres (replicated) |
+| "Terabytes of immutable blobs" | S3 / MinIO |
+| "Kubernetes cluster state" | etcd (no other option) |
+
 
 ## 11.2 What does CAP actually mean during a partition?
 
@@ -85,7 +108,7 @@ choice is **C vs A during a partition**:
 | etcd | **CP** | Minority side refuses writes; returns errors until quorum recovers |
 | Redis replicas | AP (by default) | Replicas keep serving, possibly with stale data |
 | S3 (post-2020) | AP + strong per-key consistency | Always available; every key linearizable |
-| DynamoDB | AP (eventually consistent) | Always available; reads may be stale |
+| DynamoDB | AP; eventual reads by default, Strongly Consistent Reads available | Always available; default reads may be stale, but a strongly consistent read returns the latest committed write (at higher cost) |
 
 CAP is not a menu — it is a pair of observations about what
 *cannot* coexist under partition. Consistency also comes in
@@ -94,8 +117,11 @@ atomically at some moment between call and return),
 **sequential** (ops appear in some total order, not tied to wall
 clock), and **eventual** (replicas agree *eventually* if no new
 writes arrive). Chapter 8's etcd is linearizable by default;
-Redis's replicas are typically sequential; S3 and DynamoDB are
-eventual, with some strong-consistency knobs.
+Redis's replicas are typically sequential; S3 is strong
+per-key (since 2020); DynamoDB defaults to eventually
+consistent reads but offers Strongly Consistent Reads, so
+calling DynamoDB simply "eventual" is true only of its
+default read setting.
 
 > **Key insight:** When someone says "this system is CP" or
 > "this system is AP," the only useful question is **what
@@ -103,10 +129,10 @@ eventual, with some strong-consistency knobs.
 > "writes on the minority side" or "reads may be stale" — but
 > which one depends entirely on the design.
 
-### A worked partition: same event, four storage backends
+### A worked partition: same event, two storage backends
 
 The abstract framing above is easier to keep straight if you trace
-one partition through several systems. Setup: a 5-node cluster
+one partition through two systems. Setup: a 5-node cluster
 spread across two datacenter zones; a switch failure cuts the
 link such that **3 nodes are in zone A**, **2 nodes in zone B**;
 a client in zone B issues two operations during the partition:
@@ -116,10 +142,8 @@ a client in zone B issues two operations during the partition:
 |---|---|---|---|---|
 | **etcd (CP, Raft)** | **Error / timeout.** Zone B has 2 nodes; quorum is 3. The leader is in zone A or has stepped down. No write possible. | If a stale follower is in zone B and serializable reads are allowed, returns the *pre-partition* value; default linearizable read fails. | Continues serving reads and writes normally (it has quorum). | When the partition heals, zone B's nodes catch up via Raft AppendEntries; zone B sees nothing it did during the partition because nothing happened. |
 | **Redis async replication (AP)** | Returns OK locally if zone B contains a replica configured as a primary (or after a Sentinel-driven failover). Otherwise the client retries against zone A's primary, depending on the proxy. | Returns 1 — zone B's local replica saw the write. | Zone A's primary still has the *old* value; Sentinel may promote a zone-B replica, creating a split-brain. | After heal, one side's writes must be **dropped** (typically the smaller side's). "Cluster nodes do not agree" is logged; data loss is silent unless you instrument it. |
-| **DynamoDB / Cassandra (AP, quorum-tunable)** | Returns OK if write-quorum is `LOCAL_ONE` or `LOCAL_QUORUM`; fails if `QUORUM` or `EACH_QUORUM` and zone B does not have enough replicas. | Returns 1 with `LOCAL_ONE`; returns the older value (or nothing) with `QUORUM` if it cannot reach a majority. | Continues with its own view; both sides accept writes if `LOCAL_*` consistency. | Anti-entropy / read-repair / hinted-handoff merge the two histories on heal; **last-write-wins by timestamp** is the default conflict resolution — which means the side with the slightly later wall clock wins, regardless of intent. |
-| **S3 (AP, strong per-key)** | If the client routes to a region where its account is hosted, returns OK; if cross-region replication is on, the write is local and propagates async. | Returns 1, because S3's 2020-onward strong-per-key consistency guarantees a read of the *most recent* write the client itself made. | Sees the write only after asynchronous replication completes; cross-region reads can lag. | No reconciliation needed inside a region. Cross-region replication just resumes; objects are independent (no shared keys). |
 
-Three consequences worth saying out loud:
+Two consequences worth saying out loud:
 
 - **etcd lost availability on the minority side, kept consistency.**
   That is what "CP" means in this row of the table; it is also why
@@ -129,14 +153,11 @@ Three consequences worth saying out loud:
   during partition is a *real* split-brain. The "AP" choice has a
   bill, paid in lost user data, that the system does not always
   surface.
-- **"Strong per-key consistency" (S3) is not the same as
-  linearizability across keys.** A multi-key transaction that
-  spans a partition can still observe inconsistent ordering; the
-  guarantee is per-object, not global. Most people get this wrong
-  on a whiteboard.
+For contrast, S3's strong per-key guarantee is per-object, not
+linearizability across keys: a multi-key transaction spanning a
+partition can still observe inconsistent ordering.
 
-The lab's etcd benchmarks (Lab 11 Part C) and Redis benchmarks
-(Lab 11 Part A) measure the *cost* of these choices in normal
+The Chapter 11 lab, Part C (etcd) and Part A (Redis) measure the *cost* of these choices in normal
 operation: etcd pays the latency of Raft commit on every write,
 Redis pays nothing extra in the steady state but pays the
 table-row above when the network breaks. The CAP theorem is the
@@ -178,20 +199,18 @@ The parallels to Chapter 10 are deliberate. etcd's WAL is to its
 bbolt store what ext4's journal is to its on-disk data: a
 write-ahead log that makes recovery a matter of replay, not
 scanning. `fdatasync` on the WAL is the same syscall you
-measured in Chapter 10's lab — and dominates etcd's end-to-end
+measured in Chapter 10 lab — and dominates etcd's end-to-end
 latency for exactly the same reasons.
 
-### Compaction
+### Compaction (review)
 
-etcd uses MVCC: every Put creates a new revision. Without
-cleanup, the database grows forever. Two compaction mechanisms:
-
-- **MVCC compaction.** `etcdctl compact <rev>` deletes revisions
-  older than `<rev>`. After this, a `get --rev=old` returns an
-  error; Watches from old revisions fail.
-- **Defrag.** `etcdctl defragment` reclaims disk space left in
-  bbolt by compaction. This is an offline-ish operation — it
-  briefly blocks reads on the node being defragged.
+Compaction was covered in Chapter 8: MVCC compaction
+(`etcdctl compact <rev>`) discards old revisions, and Raft
+snapshots discard old log entries. This chapter adds only the
+storage consequence: `etcdctl defrag` reclaims bbolt space
+left by compaction and briefly blocks reads on the defragmented
+node. The Chapter 11 lab, Part C, measures the p99 cost of
+running compaction under load.
 
 ### Why etcd fsync latency dominates K8s control-plane latency
 
@@ -256,11 +275,16 @@ Recovery replays the log. The interesting choice is *when* to
 | `everysec` | Once per second | Lose ≤ 1 s of data | ~100k ops/s |
 | `no` | OS decides (writeback) | Lose up to 30 s | Highest |
 
+These throughputs are order-of-magnitude, single-client values
+at pipeline depth 1 on a local SSD; pipelining, client count,
+and device speed change both figures sharply. The Chapter 11
+lab, Part A, re-measures them at pipeline depths 1 and 16.
+
 This is the *exact* tradeoff from Chapter 10, exposed as a
 configuration option. With `appendfsync always`, Redis is ~100×
 slower than with `everysec` on the same hardware — one fsync per
-write vs one batched fsync per second. The lab has you measure
-this directly.
+write vs one batched fsync per second. The Chapter 11 lab,
+Part A, has you measure this directly.
 
 ### RDB vs AOF
 
@@ -328,7 +352,7 @@ Clients use this for every large file; the API hides it.
 
 ### Economic model
 
-S3 Standard is ~$0.023/GB/month as of 2026. That price is only
+S3 Standard is ~$0.023/GB/month as of 2026 (verify current AWS pricing — it changes). That price is only
 possible because:
 
 - No POSIX overhead (no locks, no inode tables to maintain).
@@ -363,8 +387,8 @@ for write throughput (all writes are sequential). Compaction
 is the ongoing cost: it rewrites data that has not changed,
 consuming I/O bandwidth and CPU. Heavy compaction under load
 is the LSM equivalent of ext4 journal contention — it inflates
-p99 for the same reason. The Lab 11 etcd-compaction experiment
-in Part C is the chapter's compact (so to speak) way to
+p99 for the same reason. The Chapter 11 lab, Part C, etcd-compaction experiment is the
+chapter's compact (so to speak) way to
 reproduce this on real production code.
 
 The lineage that brought LSM to mainstream production is
@@ -450,19 +474,6 @@ Every layer from Chapter 4 (processes) up through Chapter 10
 that makes the book cohere: "a distributed write" is not a
 primitive, it is a composition of classical mechanisms.
 
-### Choosing a system for a workload
-
-A compressed decision table, by problem:
-
-| Need | Choose |
-|---|---|
-| "Sub-millisecond latency, data small, loss tolerable" | Redis |
-| "Strong consistency across a few KB" | etcd |
-| "A durable WAL for my own database" | Local FS + `fsync` |
-| "Relational queries with ACID" | Postgres (replicated) |
-| "Terabytes of immutable blobs" | S3 / MinIO |
-| "Kubernetes cluster state" | etcd (no other option) |
-
 ## Summary
 
 Key takeaways from this chapter:
@@ -488,7 +499,7 @@ Key takeaways from this chapter:
 
 ## Further Reading
 
-### Foundational distributed-storage papers
+### Essential (read first)
 
 - Ghemawat, S., Gobioff, H., & Leung, S.-T. (2003). "The Google
   File System." *SOSP.* (The paper S3 and MinIO descend from.)
@@ -500,45 +511,36 @@ Key takeaways from this chapter:
   hashing, vector clocks.)
 - Lakshman, A., & Malik, P. (2010). "Cassandra: A Decentralized
   Structured Storage System." *ACM SIGOPS OSR.*
-- Calder, B., et al. (2011). "Windows Azure Storage: A Highly
-  Available Cloud Storage Service with Strong Consistency."
-  *SOSP.*
 - Brewer, E. (2012). "CAP Twelve Years Later: How the 'Rules'
   Have Changed." *IEEE Computer,* 45(2).
-
-### LSM trees and write-optimized storage
-
 - O'Neil, P., Cheng, E., Gawlick, D., & O'Neil, E. (1996). "The
   Log-Structured Merge-Tree (LSM-Tree)." *Acta Informatica,*
   33(4). (The original LSM paper.)
+- Ongaro, D., & Ousterhout, J. (2014). "In Search of an
+  Understandable Consensus Algorithm." *USENIX ATC.* (Raft;
+  cross-reference Chapter 8.)
+- Plank, J. S. (2013). "Erasure Codes for Storage Systems: A
+  Brief Primer." *USENIX ;login:.*
+
+### Advanced
+
+- Calder, B., et al. (2011). "Windows Azure Storage: A Highly
+  Available Cloud Storage Service with Strong Consistency."
+  *SOSP.*
 - Sears, R., & Ramakrishnan, R. (2012). "bLSM: A General Purpose
   Log Structured Merge Tree." *SIGMOD.*
 - Dong, S., et al. (2017). "Optimizing Space Amplification in
   RocksDB." *CIDR.* (Facebook's published RocksDB tuning notes.)
 - Luo, C., & Carey, M. J. (2020). "LSM-based storage techniques:
   a survey." *VLDB Journal.*
-
-### Consensus and replication
-
-- Ongaro, D., & Ousterhout, J. (2014). "In Search of an
-  Understandable Consensus Algorithm." *USENIX ATC.* (Raft;
-  cross-reference Chapter 8.)
 - Lamport, L. (1998). "The Part-Time Parliament." *ACM TOCS,*
   16(2).
-
-### Erasure coding
-
 - Reed, I. S., & Solomon, G. (1960). "Polynomial codes over
   certain finite fields." *Journal of SIAM,* 8(2). (The
   original Reed-Solomon paper.)
 - Rashmi, K. V., et al. (2014). "A 'Hitchhiker's' Guide to Fast
   and Efficient Data Reconstruction in Erasure-Coded Data
   Centers." *SIGCOMM.*
-- Plank, J. S. (2013). "Erasure Codes for Storage Systems: A
-  Brief Primer." *USENIX ;login:.*
-
-### System documentation
-
 - Redis documentation: *Persistence.*
   <https://redis.io/docs/management/persistence/>
 - etcd documentation: <https://etcd.io/docs/>

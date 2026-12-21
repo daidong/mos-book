@@ -14,7 +14,9 @@
 >   replication, majority ack, commit)
 > - Explain the latency cost of strong consistency
 
-A two-line snippet from a Kubernetes incident report:
+The following snippet is **illustrative**: a reconstructed,
+simplified incident log, not a verbatim production report. The
+timestamps, counts, and term number are example values.
 
 ```text
 14:23:07  etcd-2: lost leader, election in progress
@@ -36,9 +38,8 @@ The problem is called **consensus**, and the answer was refined
 over fifty years by Lamport, Schneider, Liskov, Lynch, Ongaro,
 Ousterhout, and many others. We walk the classical protocol
 (Paxos, 1989), the engineered protocol (Raft, 2014), and the
-production implementation (etcd, 2013–) in one story — because
-etcd is exactly the component whose four-second outage held up
-the Kubernetes cluster above. Without Chapter 8, Chapter 7's
+production implementation (etcd, 2013–) in one story — because etcd is the component shown (illustratively) in the
+opener above. Without Chapter 8, Chapter 7's
 control plane has no foundation.
 
 ## 8.1 What problem is consensus solving?
@@ -124,14 +125,15 @@ Lynch's proof (Gilbert & Lynch, 2002) show that under a network
 partition, a system must choose between **consistency**
 (linearizable answers) and **availability** (answers at all). etcd,
 like every consensus-based system, picks consistency: a
-partitioned minority returns errors rather than stale data. The
-four-second outage in this chapter's opener is exactly that
-choice surfacing in production.
+partitioned minority returns errors rather than stale data. The illustrative four-second outage in this chapter's opener
+shows that choice.
 
 ## 8.2 Consensus vs. atomic commit (2PC / 3PC)
 
-Before Paxos, it is worth separating consensus from a cousin
-problem it is often confused with: **atomic commit** (2PC / 3PC).
+> **Deep dive:** Skippable on a first reading. This section only
+> separates consensus from a cousin problem it is often confused
+> with, **atomic commit** (2PC / 3PC). The main thread resumes
+> with Paxos in §8.3.
 
 | | 2PC / 3PC | Paxos / Raft |
 |---|---|---|
@@ -146,7 +148,7 @@ group, Paxos/Raft keeps the group available through failures.
 *Across* replica groups, 2PC makes a multi-group transaction
 all-or-nothing. Kubernetes, which stores all its state in a single
 etcd cluster, only needs consensus; distributed databases like
-CockroachDB use both.
+CockroachDB use both. End of Deep dive.
 
 ## 8.3 Paxos: how a majority remembers history
 
@@ -283,8 +285,7 @@ Four things to notice in this trace:
    *once* a value is chosen by a majority, no other value can
    subsequently be chosen.
 
-The trace is what makes the safety argument concrete. The lab in
-this chapter watches the same dance happen in etcd's Raft
+The trace is what makes the safety argument concrete. The Chapter 8 lab watches the same dance happen in etcd's Raft
 implementation — with terms instead of proposal numbers and a
 leader instead of arbitrary proposers, but the underlying
 quorum-intersection logic is the one Paxos formalized first.
@@ -454,7 +455,7 @@ Three persistence layers matter:
 ### Tracing a Put
 
 ![etcd write path: client sends gRPC Put to leader, which appends to log, fsyncs WAL, sends AppendEntries to followers in parallel, waits for majority ack, applies to bbolt, and replies](figures/etcd-write-path.svg)
-*Figure 8.2: The etcd write path. Each step has a measurable cost; the dominant one is WAL fsync (~1–4 ms). The followers fsync in parallel, so the network round-trip (~0.2 ms) overlaps with the leader's own fsync. Total per-write latency: 2–10 ms on typical hardware.*
+*Figure 8.2: The etcd write path. Each step has a measurable cost; the dominant one is WAL fsync (~1–4 ms). The followers fsync in parallel, so the network round-trip (~0.2 ms) overlaps with the leader's own fsync. Total per-write latency: 2–10 ms on typical hardware. These figures are illustrative typical values for same-rack hardware with fast local SSDs, not measurements from this book's lab; measure your own in Chapter 8 lab, Part C.*
 
 ```text
 Client ──gRPC Put──▶ Leader
@@ -468,7 +469,7 @@ Client ──gRPC Put──▶ Leader
                       └── 6. Reply to client
 ```
 
-Typical 3-node latency on same-rack hardware:
+Illustrative typical 3-node latency on same-rack hardware with fast local SSDs (not measured here):
 
 - WAL `fsync`: 1–4 ms (dominant)
 - Network RTT: 0.2 ms
@@ -494,7 +495,7 @@ variant called **ReadIndex**:
    from bbolt.
 5. Leader returns the result.
 
-Linearizable reads cost one heartbeat round-trip (≈0.5–2 ms) but
+Linearizable reads cost one heartbeat round-trip (≈0.5–2 ms on same-rack hardware; illustrative typical range) but
 never return stale data.
 
 etcd also offers `--consistency="s"` (serializable) reads that go
@@ -536,8 +537,7 @@ Consensus has a per-write bill. Every write involves:
 - One `bbolt` write on the leader.
 - A second heartbeat on each subsequent linearizable read.
 
-Compared to a single-node key-value store, that is 10–100× more
-latency per write. For metadata-scale workloads (Kubernetes
+Compared to a single-node key-value store on comparable hardware, that is 10–100× more latency per write — an order-of-magnitude estimate, not a measurement made in this book. For metadata-scale workloads (Kubernetes
 creates a few thousand pods per second across a large cluster)
 that cost is acceptable. For high-throughput data paths it is
 not, which is why etcd explicitly positions itself as a metadata
@@ -601,7 +601,7 @@ Key takeaways from this chapter:
 
 ## Further Reading
 
-### Foundational papers
+### Essential reading
 
 - Lamport, L. (1998). "The Part-Time Parliament." *ACM TOCS,*
   16(2). (The original Paxos paper.)
@@ -624,7 +624,7 @@ Key takeaways from this chapter:
   feasibility of consistent, available, partition-tolerant web
   services." *ACM SIGACT News,* 33(2). (CAP proof.)
 
-### Production Paxos
+### Advanced reading: production Paxos
 
 - Chandra, T. D., Griesemer, R., & Redstone, J. (2007). "Paxos
   Made Live: An Engineering Perspective." *PODC.*
@@ -637,7 +637,7 @@ Key takeaways from this chapter:
 - Baker, J., et al. (2011). "Megastore: Providing Scalable, Highly
   Available Storage for Interactive Services." *CIDR.*
 
-### etcd and bbolt
+### Advanced reading: etcd and bbolt
 
 - etcd documentation: <https://etcd.io/docs/>
 - Phanishayee, A., et al. (2016). "etcd v3 design notes." CoreOS
@@ -646,7 +646,7 @@ Key takeaways from this chapter:
 - Johnson, B. (2014). *BoltDB.* GitHub. (The B+-tree store etcd
   forks as bbolt.)
 
-### Tutorials and visualizations
+### Advanced reading: tutorials and visualizations
 
 - *The Secret Lives of Data: Raft.*
   <https://thesecretlivesofdata.com/raft/>

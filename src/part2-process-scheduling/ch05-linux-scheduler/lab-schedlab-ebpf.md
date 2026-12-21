@@ -288,8 +288,7 @@ runnable tasks on the system.
 
 **Goal:** Quantify the cost of eBPF tracing itself.
 
-Pick a workload with a known cost — e.g. `./wakeup_lat` from Chapter
-4's lab or `stress-ng --cpu 1 --timeout 20s`. Run it three times:
+Pick a workload with a known cost — e.g. `./wakeup_lat` from Chapter 4 lab or `stress-ng --cpu 1 --timeout 20s`. Run it three times:
 
 1. Without tracing.
 2. With `schedlab --mode latency` running in the background.
@@ -398,7 +397,7 @@ easy to detect: the numbers will not match the rest of the report.
   rates can produce megabytes per second and distort the very
   latency you are measuring. Use it for debugging, not for data
   collection.
-- **VM host noise.** The same concern as Chapter 4's lab — close
+- **VM host noise.** The same concern as Chapter 4 lab — close
   other applications and repeat to see variance. Scheduler
   tracepoints work in VMs, but the host can still preempt your
   guest underneath.

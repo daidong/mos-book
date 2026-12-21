@@ -19,7 +19,7 @@ jumps to 120 ms. Nothing else changed: same code, same RPS, same
 box. Where did the extra 112 ms go?
 
 ![Two stacked time-series panels covering ten minutes before and thirty minutes after a log-compaction batch job starts. Top panel: average CPU rises from about 55% to about 70% and stays well below the 80% alarm threshold. Bottom panel: p99 latency jumps from about 8 ms to about 120 ms, far above the 50 ms SLO line, with heavy variance.](figures/avg-cpu-vs-p99-incident.svg)
-*Figure 4.1: The opening incident. The CPU panel never crosses any operator's alarm threshold; the p99 panel leaves its SLO 50 ms line behind within seconds. The two panels share an x-axis so the asymmetry — calm utilization, violent tail — is visible at a glance. The traces are synthetic but the shape and magnitudes are from a production microservice incident report; reproduce with `python3 scripts/figures/gen_ch04_cpu_vs_p99.py`.*
+*Figure 4.1: The opening incident. The CPU panel never crosses any operator's alarm threshold; the p99 panel leaves its SLO 50 ms line behind within seconds. The two panels share an x-axis so the asymmetry — calm utilization, violent tail — is visible at a glance. Illustrative synthetic traces (not a production capture); the shape and magnitudes are from a production microservice incident report; reproduce with `python3 scripts/figures/gen_ch04_cpu_vs_p99.py`.*
 
 It went into a queue. Specifically, the runqueue: the kernel data
 structure where threads that are ready to run wait their turn for a
@@ -95,7 +95,7 @@ of the parent's file descriptor table, but it is still running the
 parent's code. That gap is where the design pays for itself. In
 those few microseconds, the child can rearrange its file
 descriptors, drop privileges, change directories, install signal
-handlers, or join a cgroup — and only then call `exec` to run the
+handlers, or join a cgroup v2 — and only then call `exec` to run the
 actual program with the prepared environment:
 
 ```c
@@ -182,11 +182,11 @@ dominates:
   isolation patches in place, this is hundreds of nanoseconds to a
   few microseconds. Tsafrir's classic measurement (Tsafrir, 2007)
   put a bare process switch on contemporary Linux at ~3.8 µs;
-  modern hardware with PCID and ASIDs has roughly halved that.
+  modern hardware with PCID and ASIDs has roughly halved that (an estimate, not a measurement made in this book; the range is order-of-magnitude and varies by CPU, kernel, and working set).
 - **Indirect cost.** The outgoing thread's working set — the L1/L2
   lines and TLB entries it had warm — is displaced by the incoming
   thread. On resumption, the thread refills caches from DRAM.
-  David et al.'s (2007) measurements on a Linux desktop showed that
+  David et al.'s (2007) measurements on Linux on ARM platforms showed that
   switches between cache-hungry processes can extend the *effective*
   cost to tens of microseconds, with the bill paid in cache misses
   for several milliseconds after the switch.
@@ -195,8 +195,8 @@ The total cost depends on the working-set sizes of the two threads.
 A tight ping-pong between two processes sharing a pipe might cost
 1–2 µs end-to-end; a switch between two cache-hungry processes that
 clobber each other's L3 can cost 10× more *in the next several
-milliseconds* as the caches refill. Lab 1 (Part C) demonstrates the
-accounting side; Chapter 5's eBPF lab lets you see the scheduler
+milliseconds* as the caches refill. Chapter 4 lab, Part C demonstrates the
+accounting side; Chapter 5 lab lets you see the scheduler
 side directly.
 
 ### Voluntary vs involuntary
@@ -344,9 +344,9 @@ policy wins:
   operator paying for cores cares.
 - **Fairness.** Does every task get a share proportional to its
   weight? No starvation?
-- **Overhead.** How cheap is the decision itself? On a 64-core
-  host with millions of context switches per second, even 100 ns
-  per decision is 6 % of a CPU spent picking who runs next.
+- **Overhead.** How cheap is the decision itself? At 600,000 decisions per second, 100 ns per decision is 6 % of
+  one CPU spent picking who runs next; on a busy 64-core host
+  the aggregate decision rate can exceed that.
 
 ### Classical policies
 
@@ -357,32 +357,24 @@ Arpaci-Dusseau, 2018, chs. 7–9). The reason to revisit them here is
 that CFS still produces each one as a special case under the right
 load.
 
-**FIFO / First-Come First-Served.** Run tasks in arrival order. Cheap
-and starvation-free, but a short job stuck behind a long one pays
-the convoy's price — bad average response time. CFS exhibits
-FIFO-like behavior at the bottom of a deep runqueue when all tasks
-have equal weight and the runqueue depth exceeds `sched_latency /
-min_granularity`: with too many tasks, every slice clamps to
-`sched_min_granularity` and the order becomes round-robin in arrival
-order.
+Table 4.1 compresses the four classical policies. Only MLFQ is
+expanded below, because its demotion rule is the idea CFS replaced.
+Figures 4.3 and 4.4 illustrate the first two rows.
 
-**Shortest Job First (SJF).** Optimal for average response time if
-you know job length. Starves long jobs; requires an oracle for
-length. Modern datacenter schedulers (Borg, Mesos) approximate it
-by letting users *declare* job class; the cluster scheduler then
-functions like SJF on the latency-sensitive class. Chapter 7 picks
-this up under the name *QoS class*.
+| Policy | Pick rule | Preemptive? | Starvation risk | Needs job-length knowledge? | Good for |
+|---|---|---|---|---|---|
+| FIFO / FCFS | Run in arrival order | No (in the pure form) | None for waiting tasks, but short jobs can wait behind long ones (convoy effect) | No | Simple, predictable batch queues |
+| Shortest Job First (SJF) | Run the shortest job first | Usually no | Long jobs can starve if short jobs keep arriving | Yes — needs an oracle or declared job class | Minimising average response/turnaround time |
+| Round Robin (RR) | Give each task a time quantum; preempt on expiry and rotate | Yes | None, if the quantum is bounded | No | Fair sharing among similar tasks |
+| Multi-Level Feedback Queue (MLFQ) | Start high; demote tasks that use a full quantum, keep tasks that yield quickly high | Yes | Low, if periodic promotion is provided | No (infers behaviour from past use) | Mixing interactive and CPU-bound work |
+
+Linux exposes the quantum indirectly as
+`sched_min_granularity_ns` — typically 0.75 ms on desktops and
+4 ms on some server tunings (check the value on your kernel; it
+is a tuning, not a constant).
 
 ![FIFO vs SJF Gantt charts: under FIFO, one long task delays all short tasks (convoy effect); under SJF, short tasks finish first and the long task runs last](figures/badFIFO.png)
 *Figure 4.3: The convoy effect under FIFO. Short tasks wait behind a long one, inflating average turnaround time. SJF reverses the order and minimizes average wait — but only if job lengths are known in advance.*
-
-**Round Robin (RR).** Give each task a time quantum. Preempt when
-the quantum expires and rotate. Cures starvation; the quantum choice
-is a tradeoff between context-switch overhead (short quantum = many
-switches) and responsiveness (long quantum = bad for I/O-bound
-tasks that only need a short burst of CPU). Modern Linux exposes
-the quantum indirectly as `sched_min_granularity_ns` — typically
-0.75 ms on desktops, 4 ms on server tunings.
 
 ![Round Robin with 1 ms vs 100 ms time slices: shorter slices give better responsiveness for short tasks but add more context-switch overhead](figures/badFIFORR.png)
 *Figure 4.4: The quantum tradeoff in Round Robin. A 1 ms slice gives every task quick access but multiplies context switches. A 100 ms slice amortizes switch cost but delays short tasks behind long ones — converging toward FIFO behavior.*
@@ -393,11 +385,27 @@ high; tasks that use a full quantum drop a level; tasks that yield
 quickly stay high (rewarding interactivity). Most real-world
 schedulers — Windows NT through Windows 11, macOS, pre-CFS Linux —
 are MLFQ variants. The Completely Fair Scheduler replaced MLFQ in
-Linux 2.6.23 (Molnar, 2007) with a different idea — virtual runtime
+Linux 2.6.23 (Molnar, 2007) with a different idea — vruntime
 — that Chapter 5 covers.
 
 ![MLFQ with four priority levels: new and I/O-bound tasks enter at the top; tasks that exhaust their time slice drop to lower levels with longer slices](figures/mfq.png)
 *Figure 4.5: A four-level MLFQ. New or I/O-bound tasks start at priority 1 with short slices. CPU-hungry tasks that consume their quantum drop to lower levels with progressively longer slices. The result is automatic classification of interactive vs batch work.*
+
+**What happens when the runqueue is deep?** A deep runqueue is
+not a return to FIFO. CFS still picks the runnable task with
+the smallest `vruntime` — the most under-served task relative
+to its weight — and the red-black tree keeps that choice at
+O(log n) (Chapter 5). What degrades is the *latency target*:
+`sched_latency_ns` divided among many runnable tasks falls
+below `sched_min_granularity_ns`, so slices clamp at the
+minimum granularity and not every task is guaranteed a run
+within one target-latency period. The order of execution
+therefore looks like a weighted round-robin in `vruntime`
+order, not like arrival order — tasks that have waited and
+accumulated little service stay ahead of newly arrived tasks
+with the same weight. Deep queues buy fairness over a long
+window at the price of responsiveness, which is exactly the
+scheduling-latency problem Chapter 4's lab measures.
 
 A scheduler must also handle the common case where CPU-bound and
 I/O-bound tasks share the same machine. I/O-bound tasks use short
@@ -416,7 +424,9 @@ kernels maintain a **per-CPU runqueue**, with periodic **load
 balancing** that migrates tasks when queue lengths diverge.
 
 ![Per-CPU runqueue: CPU 0 runs task X on-CPU while tasks A, B, C wait in the RUNNABLE queue; RUNNABLE is not the same as running](figures/one_cpu_one_runqueue.png)
-*Figure 4.7: One CPU, one runqueue. Task X is on-CPU; tasks A, B, C are RUNNABLE but waiting. Each additional CPU gets its own runqueue; load balancing migrates tasks between them.* This
+*Figure 4.7: One CPU, one runqueue. Task X is on-CPU; tasks A, B, C are RUNNABLE but waiting. Each additional CPU gets its own runqueue; load balancing migrates tasks between them.*
+
+This
 introduces a new axis of tension: migrations improve fairness but
 destroy cache locality. Pinning a latency-sensitive thread to a CPU
 (`taskset`, `sched_setaffinity`) reduces migrations at the cost of
@@ -433,8 +443,8 @@ Three knobs we use repeatedly in labs:
 - **CPU affinity.** `taskset -c 0 ./probe` pins the probe to CPU 0;
   `sched_setaffinity` is the syscall. Useful for isolating
   latency-sensitive work from background load.
-- **cgroup CPU controllers.** `cpu.weight` and `cpu.max` bound a
-  cgroup's CPU share. Chapter 7's Kubernetes lab turns this into a
+- **cgroup v2 CPU controller.** `cpu.weight` and `cpu.max` bound a
+  cgroup's CPU share. Chapter 7 lab turns this into a
   resource-management story.
 
 ## 4.5 How does the kernel take the CPU back?
@@ -474,7 +484,7 @@ of spinlocks, interrupt-disable regions, and RCU (McKenney &
 Slingwine, 1998) to keep them consistent. The details are beyond
 this book; what matters here is the consequence: because the
 scheduler's hot path runs with interrupts off and holds runqueue
-locks, *observing* it (Chapter 5's eBPF lab) is a non-trivial
+locks, *observing* it (Chapter 5 lab) is a non-trivial
 exercise that has to use stable tracepoints rather than direct
 inspection.
 
@@ -514,7 +524,7 @@ terrible" incident pattern that Dean and Barroso (2013) catalogued in
 *The Tail at Scale*. The opening scene of this chapter — the one
 Figure 4.1 visualizes — is one specific instance:
 
-> **Incident sketch.** A payment service runs on 4-core nodes at ~55 %
+> **Incident sketch (illustrative; synthetic numbers).** A payment service runs on 4-core nodes at ~55 %
 > average CPU. A nightly log-compaction job starts at 02:00 and
 > consumes 2 full cores. Average CPU rises to ~70 % — still below
 > alarm threshold. But the payment service's p99 jumps from 8 ms to
@@ -529,7 +539,7 @@ The average is fine; the variance is the problem. The symptom is
 latency; the mechanism is runqueue queueing; the fix is to reduce
 the queue (by nicing background work, pinning the latency-sensitive
 task to its own CPU, or isolating it in a cgroup with guaranteed
-CPU). The Chapter 4 lab reproduces exactly this incident in 30
+CPU). Chapter 4 lab reproduces exactly this incident in 30
 minutes.
 
 ### A second production context: thread-per-request vs async I/O
@@ -564,19 +574,18 @@ does not inflate.
 
 This is why the same service rewritten from threaded Python to
 async Python, or from blocking JDBC to a reactive driver, often
-shows a 3–10× reduction in p99 with no algorithmic change. The
+shows a 3–10× reduction in p99 with no algorithmic change — an
+illustrative range from the anecdotes above, not a benchmark
+guarantee. The
 mechanism is the one we just named: fewer runnable threads per
 core means shorter runqueues, which means lower scheduling-latency
-variance, which means lower p99. Three documented industrial moves
+variance, which means lower p99. Two documented industrial moves
 follow this script:
 
 - Netflix's API tier was rewritten between 2014 and 2018 from
   blocking Servlets to RxJava and then to Project Reactor, with the
   Netflix Tech Blog citing tail latency under fan-out as the
   primary motivation.
-- LinkedIn's *Rest.li* framework moved from synchronous request
-  handling to a non-blocking Netty-based runtime for the same
-  reason (LinkedIn Engineering, 2015).
 - Java 21's *virtual threads* (JEP 444, Pressler & Goetz, 2023)
   exist precisely so that thread-per-request code can keep its
   programming model while paying goroutine-class scheduling cost.
@@ -587,10 +596,12 @@ CPU-bound (image transcoding, ML inference) it can win because
 runtime overhead per task is zero. The question to ask in a code
 review is not *"is this async?"* but *"what is the steady-state
 runnable-thread count per core, and does its variance explain my
-p99?"* That question maps directly to the Chapter 5 lab.
+p99?"* That question maps directly to Chapter 5 lab.
 
 A cheat sheet for the three concurrency models you will see in
-practice:
+practice. Costs and ceilings are order-of-magnitude, illustrative
+ranges (hardware, kernel, Go runtime version, and workload
+dependent); they show scaling, not benchmarks:
 
 | Property | pthread (one OS thread per request) | Goroutine (M:N green threads, Go) | Async I/O (single-threaded event loop, e.g. Node.js, Python `asyncio`, Rust Tokio) |
 |---|---|---|---|
@@ -643,7 +654,7 @@ Key takeaways from this chapter:
 
 ## Further Reading
 
-### Foundational texts
+### Essential reading (8)
 
 - Arpaci-Dusseau, R. H., & Arpaci-Dusseau, A. C. (2018). *Operating
   Systems: Three Easy Pieces.* Chapters 4–9 (Processes and
@@ -655,50 +666,41 @@ Key takeaways from this chapter:
   System Concepts*, 10th ed. Wiley. Chapters 3–6.
 - Love, R. (2010). *Linux Kernel Development*, 3rd ed.
   Addison-Wesley. Chapters 3–4.
-- Bovet, D. P., & Cesati, M. (2005). *Understanding the Linux
-  Kernel*, 3rd ed. O'Reilly. Chapter 7 (Process Scheduling).
-
-### Threading models and concurrency
-
 - Anderson, T. E., Bershad, B. N., Lazowska, E. D., & Levy, H. M.
   (1992). "Scheduler Activations: Effective Kernel Support for the
   User-Level Management of Parallelism." *ACM TOCS*, 10(1), 53–79.
   <https://doi.org/10.1145/146941.146944>
-- Ousterhout, J. (1996). "Why Threads Are A Bad Idea (for most
-  purposes)." Invited talk, USENIX ATC.
 - Drepper, U., & Molnar, I. (2003). *The Native POSIX Thread Library
   for Linux.* Red Hat technical white paper.
+- Tsafrir, D. (2007). "The Context-Switch Overhead Inflicted by
+  Hardware Interrupts (and the Enigma of Do-Nothing Loops)." *ACM
+  ExpCS*. <https://doi.org/10.1145/1281700.1281704>
+- Dean, J., & Barroso, L. A. (2013). "The Tail at Scale."
+  *Communications of the ACM*, 56(2).
+  <https://doi.org/10.1145/2408776.2408794>
+
+### Further / advanced reading
+
+- Bovet, D. P., & Cesati, M. (2005). *Understanding the Linux
+  Kernel*, 3rd ed. O'Reilly. Chapter 7 (Process Scheduling).
+- Ousterhout, J. (1996). "Why Threads Are A Bad Idea (for most
+  purposes)." Invited talk, USENIX ATC.
 - Vyukov, D. (2012). *Scalable Go Scheduler Design Doc.*
   <https://golang.org/s/go11sched>
 - Pressler, R., & Goetz, B. (2023). "JEP 444: Virtual Threads."
   OpenJDK. <https://openjdk.org/jeps/444>
 - Herlihy, M., & Shavit, N. (2020). *The Art of Multiprocessor
   Programming*, 2nd ed. Morgan Kaufmann.
-
-### Context-switch cost
-
-- Tsafrir, D. (2007). "The Context-Switch Overhead Inflicted by
-  Hardware Interrupts (and the Enigma of Do-Nothing Loops)." *ACM
-  ExpCS*. <https://doi.org/10.1145/1281700.1281704>
 - David, F. M., Carlyle, J. C., & Campbell, R. H. (2007). "Context
   Switch Overheads for Linux on ARM Platforms." *ACM ExpCS*.
 - McKenney, P. E., & Slingwine, J. D. (1998). "Read-Copy Update:
   Using Execution History to Solve Concurrency Problems."
-
-### Scheduling theory
-
 - Lampson, B. W. (1983). "Hints for Computer System Design."
   *SOSP*. <https://doi.org/10.1145/800217.806614> (mechanism vs
   policy separation).
 - Corbató, F. J., Merwin-Daggett, M., & Daley, R. C. (1962). "An
   Experimental Time-Sharing System." *Spring Joint Computer
   Conference* (origin of MLFQ ideas in CTSS).
-- Dean, J., & Barroso, L. A. (2013). "The Tail at Scale."
-  *Communications of the ACM*, 56(2).
-  <https://doi.org/10.1145/2408776.2408794>
-
-### Manual pages and kernel docs
-
 - `man 2 fork`, `man 2 clone`, `man 2 execve`,
   `man 2 sched_setaffinity`.
 - `man 7 sched` — Linux scheduling policies and APIs.

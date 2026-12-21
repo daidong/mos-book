@@ -1,4 +1,4 @@
-# Lab 12A: Build an Agent Sandbox
+# Lab 12: Build an Agent Sandbox
 
 > **Estimated time:** 6–8 hours
 >
@@ -425,7 +425,7 @@ hope, not a proof.
 
 - **"Operation not permitted" on unshare.** Modern Ubuntu may
   need `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`
-  (see Lab 5).
+  (see Appendix C §C.9 and Chapter 6 lab).
 - **Seccomp filter accidentally blocks Python startup.**
   Install the filter *after* Python is done importing — use
   `execve` to hand off to a minimal helper binary, or use

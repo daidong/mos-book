@@ -19,7 +19,7 @@ cannot explain in a live conversation has not met the standard.
 
 ## Two Regimes
 
-### Regime 1: Core Mechanism Labs (Parts I–V)
+### Regime 1: Core Mechanism Labs (Parts I–VI, including the Chapter 12 lab and the Chapter 13 lab)
 
 These labs teach specific OS mechanisms through measurement and
 interpretation. AI use is **allowed but bounded**.
@@ -72,8 +72,9 @@ more honest and more useful record.
 
 ### Template
 
-Add this section to every lab report, after the Evidence Contract
-table:
+Add this section to every lab report. In the Chapter 12 lab and the Chapter 13 lab it
+appears under "AI Use and Evidence Trail", before the Grading
+Rubric and the Evidence Contract:
 
 ```markdown
 ## Evidence Trail

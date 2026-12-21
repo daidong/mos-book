@@ -40,7 +40,7 @@ $ cat /sys/fs/cgroup/kubepods.slice/.../demo*/cpu.max
 That is the entire chapter in eight characters. The YAML's
 `limits.cpu: "500m"` traveled through the API server, the scheduler,
 and the kubelet, and ended up as a write to the same `cpu.max`
-file you set by hand in the Chapter 6 lab. From the kernel's
+file you set by hand in Chapter 6 lab. From the kernel's
 perspective, nothing new has happened; CFS bandwidth control will
 throttle the Pod the same way it would throttle a hand-rolled
 cgroup. What Kubernetes adds is a cluster-wide control plane that
@@ -190,6 +190,8 @@ nr_throttled 287       # number of periods in which the cgroup was throttled
 throttled_usec 8420000 # cumulative throttled time
 ```
 
+*Sample output; counters vary by workload and period count.*
+
 Two signals matter:
 
 - **`nr_throttled`** — how many periods ended with the cgroup
@@ -223,14 +225,14 @@ Four traps appear repeatedly in production incident reports.
   to fix this externally (Uber Engineering, 2017); Go 1.22+ reads
   the cgroup limit natively. If you are stuck on older code, set
   `GOMAXPROCS` explicitly.
-- **The 5.4-era kernel throttling bug.** Between roughly Linux 4.18
-  and 5.4, a refill-accounting bug in CFS bandwidth control caused
-  spurious throttling on workloads that were nowhere near their
-  quota — the kind of incident where `cpu.usage` and `nr_throttled`
-  both rise but the math does not add up. Phil Auld's fix landed in
-  Linux 5.4 (Corbet, 2019); if you are still on a 4.x kernel and
-  see throttling on a sub-quota Pod, this bug is the first thing to
-  rule out.
+- **Older-kernel accounting imperfections.** Some older kernels
+  shipped CFS bandwidth-accounting imperfections that could
+  throttle workloads below their quota — the kind of incident
+  where `cpu.usage` and `nr_throttled` both rise but the math
+  does not add up. Corbet (2019) surveys CFS bandwidth-control
+  imperfections. On an older kernel, check your distribution's
+  errata for a known accounting bug before concluding the limit
+  itself is too tight.
 - **"I am not CPU-bound."** A CPU-throttled workload looks like
   *low* average CPU utilization, because the Pod spends most of its
   time off-CPU. `nr_throttled` is the signal, not `cpu.usage`.
@@ -320,50 +322,38 @@ soft threshold triggers eviction after a grace period, allowing
 Pods to shut down cleanly; a hard threshold evicts immediately
 (less graceful, but it avoids sliding into node OOM).
 
+> **Worked example (illustrative).** On an 8 GiB node, suppose
+> kubelet is configured with `--eviction-soft="memory.available<1Gi"`
+> and `--eviction-hard="memory.available<500Mi"` — check your
+> cluster's flags; these values are illustrative, not defaults.
+> If Pods push node usage to 7.2 GiB, `memory.available` falls to
+> about 820 MiB, below the soft threshold, so kubelet waits out
+> the soft-eviction grace period before evicting the
+> lowest-priority Pods. If usage then rises to 7.6 GiB,
+> `memory.available` is about 410 MiB, below the hard threshold,
+> and kubelet evicts immediately. The gap between the two
+> thresholds is the time the orderly path gets to work before
+> the kernel's last resort.
+
 The eviction order is the production interpretation of the QoS
 table from §7.2: BestEffort Pods using the most of the pressured
 resource go first, then Burstable Pods above their request, then
 Burstable Pods below request, and Guaranteed Pods only as a last
-resort — typically because the `system-reserved` slice itself
-overran. This ordering lets capacity planning be a conversation
+resort, when pressure reaches even the reserved system slice.
+This ordering lets capacity planning be a conversation
 about QoS class: workloads that must survive pressure get
 `requests == limits` and become Guaranteed; background batch work
 gets no resource fields and stays BestEffort and cheap.
 
 ## 7.6 Why does my Pod stay Pending? (forward pointer to Chapter 9)
 
-QoS, throttling, and OOM all act on a Pod *after* it has been
-placed on a node. The placement decision itself — the Filter →
-Score → Bind pipeline that picks the node — is the subject of
-Chapter 9. For this chapter you only need one fact about it: the
-scheduler's `NodeResourcesFit` filter compares each Pod's *requests*
-(not limits) against the node's remaining *request budget*. That
-is why a Pod that fits comfortably under a node's actual idle
-CPU can still be reported as `0/3 nodes are available: 3
-Insufficient cpu`. The node has free CPU; what it does not have
-is free *request capacity* to promise the new Pod.
-
-The diagnostic command is the same one you have used throughout
-this chapter:
-
-```bash
-kubectl describe pod mypod | grep -A 10 Events
-# 0/3 nodes are available: 3 Insufficient cpu.
-```
-
-"Insufficient cpu" is a *filter* failure, not an enforcement
-failure. The fix is to free request capacity (delete or rightsize
-other Pods) or to lower this Pod's `requests`. Raising `limits`
-does not help, because filter math does not look at limits.
-
-Chapter 9 covers the rest: how Filter and Score plugins are
-wired together, how Taints / Tolerations / Affinity layer onto
-the pipeline, how `MostAllocated` vs `LeastAllocated` choose
-packing vs spreading, and how Priority + Preemption let urgent
-Pods evict less important ones. The Chapter 9 lab
-(`scheduler-sim`) implements three of these policies (FIFO,
-Backfill, DRF) as a Python simulator so you can see the
-placement decisions side-by-side.
+Placement is Chapter 9's subject. For now, remember one fact: the
+scheduler's `NodeResourcesFit` filter compares a Pod's *requests*
+(not limits) against the node's remaining request budget, so a Pod
+can stay `Pending` with `Insufficient cpu` even while the node has
+idle CPU — lower `requests`, not `limits`, to unblock it. Chapter 9
+and Chapter 9 lab, Part A, work through the Filter → Score →
+Bind pipeline in detail.
 
 ## Summary
 
@@ -390,7 +380,7 @@ Key takeaways from this chapter:
 
 ## Further Reading
 
-### Lineage and design papers
+### Essential reading
 
 - Verma, A., Pedrosa, L., Korupolu, M., et al. (2015). "Large-scale
   cluster management at Google with Borg." *EuroSys.*
@@ -400,25 +390,26 @@ Key takeaways from this chapter:
 - Schwarzkopf, M., Konwinski, A., Abd-El-Malek, M., & Wilkes, J.
   (2013). "Omega: flexible, scalable schedulers for large compute
   clusters." *EuroSys.* <https://doi.org/10.1145/2465351.2465386>
-- Burns, B., Grant, B., Oppenheimer, D., Brewer, E., & Wilkes, J.
-  (2016). "Borg, Omega, and Kubernetes: Lessons learned from three
-  container-management systems over a decade." *ACM Queue.*
-
-### Mechanisms (CFS bandwidth, OOM)
-
 - Turner, P., Rao, B. B., & Galbraith, M. (2010). "CPU bandwidth
   control for CFS." *Linux Symposium.* (The original design of
   what becomes `cpu.max` in cgroup v2.)
 - Corbet, J. (2019). "CFS bandwidth control and its imperfections."
   LWN.net. <https://lwn.net/Articles/788367/>
-  (Coverage of Phil Auld's 5.4-era throttling fix.)
+  (Coverage of CFS bandwidth-control imperfections.)
 - Arcangeli, A., & Hansen, D. (2010). "The Linux memory management
   subsystem and the OOM killer." Linux Plumbers.
+- *Managing Resources for Containers.*
+  <https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/>
+- *Node-pressure Eviction.*
+  <https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/>
+
+### Advanced reading
+
+- Burns, B., Grant, B., Oppenheimer, D., Brewer, E., & Wilkes, J.
+  (2016). "Borg, Omega, and Kubernetes: Lessons learned from three
+  container-management systems over a decade." *ACM Queue.*
 - Kerrisk, M. "Cgroup v2." LWN.net series, 2014–2016, indexed at
   <https://lwn.net/Articles/679786/>.
-
-### Production folklore
-
 - Vincent, B. (2019). "Unthrottled: Fixing CPU Limits in the
   Cloud." Indeed Engineering Blog.
 - Uber Engineering (2017). *automaxprocs: cgroup-aware
@@ -426,15 +417,8 @@ Key takeaways from this chapter:
 - Lyft Engineering (2021). "Kubernetes load balancing and CPU
   limits." (One of several public post-mortems on Kubernetes
   CPU-limit pitfalls.)
-
-### Kubernetes documentation
-
-- *Managing Resources for Containers.*
-  <https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/>
 - *Configure Quality of Service for Pods.*
   <https://kubernetes.io/docs/tasks/configure-pod-container/quality-service-pod/>
-- *Node-pressure Eviction.*
-  <https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/>
 - *Scheduling Framework.*
   <https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/>
 - Gregg, B. (2020). *Systems Performance*, 2nd ed. Chapter 11:

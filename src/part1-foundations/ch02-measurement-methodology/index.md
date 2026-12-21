@@ -36,6 +36,13 @@ mechanism is an explanation. If a report says "the program is 2× slower" but
 cannot say whether it did more work, stalled more often, or waited on an OS
 slow path, the report is not finished.
 
+**Roadmap.** Sections 2.1–2.5 build the core model: the memory hierarchy,
+working sets, caches, address translation, and paging as policy. Sections
+2.6–2.8 are **Deep dive** material on TLB reach and huge pages, branches,
+and layer ownership — skippable on a first reading. Sections 2.9–2.10
+then turn the model into a tool ladder and a controlled-experiment
+checklist, applied to quicksort in the lab.
+
 ## 2.1 Why can the same program become slow without changing its code?
 
 A modern core can retire billions of instructions per second. DRAM is far
@@ -54,7 +61,10 @@ Typical order-of-magnitude latencies look like this:
 | DRAM | ~150–300 cycles | GBs | main-memory working set |
 | SSD | tens of microseconds | hundreds of GB | page-in, file reads, sync writeback |
 
-The exact numbers vary by machine. The structure does not. Crossing one
+These are representative order-of-magnitude figures for a modern
+superscalar x86-64 core; clock rates, cache sizes, and DRAM timings vary
+by machine, so record the CPU model with any number you quote. The
+structure does not vary. Crossing one
 boundary in that table can dominate runtime even when the algorithmic
 complexity stays the same.
 
@@ -111,22 +121,13 @@ observed time = useful work
 
 The purpose of measurement is to estimate which term changed.
 
-### The traditional OS lesson
+### The traditional OS lesson, in one paragraph
 
-Classical memory-management papers were trying to prevent the system from
-accepting more runnable work than memory could sustain. Faster paging was
-a means to that end. The working-set model, page-fault frequency (PFF),
-and WSClock all ask versions of the same control question: should the OS
-give this process more frames, take frames away, or reduce the number of
-active processes? Denning and Schwartz (1972) related working-set size to
-missing-page rates; Carr and Hennessy's WSClock (1981) translated
-working-set ideas into an implementable replacement algorithm.
-
-That lineage carries directly into modern systems. A Kubernetes node
-under memory pressure is making the same admission and replacement
-decision Denning analyzed, now mediated through cgroups, reclaim, page
-cache, OOM scoring, and pressure signals. The vocabulary changed; the
-memory-management problem did not.
+Classical work (Denning & Schwartz, 1972; Carr & Hennessy's WSClock,
+1981) asked one control question: should the OS give this process more
+frames, take frames away, or reduce active work? A Kubernetes node under
+memory pressure makes the same admission and replacement decision, now
+mediated through cgroup v2, reclaim, page cache, OOM scoring, and PSI.
 
 ## 2.3 How do caches turn locality into speed?
 
@@ -345,6 +346,9 @@ delay, not just allocation size.
 
 ## 2.6 Why do TLB reach, huge pages, and shootdowns matter?
 
+> **Deep dive:** Sections 2.6–2.8 are optional advanced material. You can
+> skip to §2.9 without losing the chapter's main thread.
+
 The TLB is small. Its coverage, sometimes called **TLB reach**, is roughly:
 
 ```text
@@ -389,6 +393,8 @@ places: TLB pressure, huge-page management, and shootdown traffic.
 
 ## 2.7 Where do branches fit in a memory chapter?
 
+> **Deep dive:** Optional advanced material; see the note at §2.6.
+
 CPUs pipeline many instructions at once. Branches disrupt that flow because
 the machine must guess which path to fetch before the branch fully resolves.
 A **branch predictor** makes the guess. A correct guess is cheap. A wrong one
@@ -416,6 +422,8 @@ Again, use the rate. A branch-miss rate of 5% can be expensive if the branch
 sits on the critical path of a tight loop.
 
 ## 2.8 Which layer owns each performance signal?
+
+> **Deep dive:** Optional advanced material; see the note at §2.6.
 
 Students often blur architecture and OS boundaries in performance work. Do
 not. The boundary is part of the explanation.
@@ -563,39 +571,20 @@ engineers know which one they are doing.
 
 ### A production case: profiling Facebook's web tier
 
-The four-property checklist describes how performance work actually looks
-at scale. Facebook's 2015 paper *Profiling a Warehouse-Scale Computer*
-(Kanev et al., ISCA '15) is the canonical example. The team ran
-continuous, fleet-wide performance-counter sampling on production web
-servers and aggregated the data across millions of machine-hours. The
-result was concrete and uncomfortable:
+The checklist at scale is Kanev et al.'s 2015 *Profiling a Warehouse-Scale
+Computer* (ISCA '15): continuous, fleet-wide counter sampling on production
+web servers. Two findings matter here. First, fleet CPU time concentrated
+in a few primitives — allocation, hashing, string handling, data movement —
+not in the hot microbenchmark paths. Second, TLB stalls were a major source
+of delay, challenging the data-cache-only story, and production IPC ran far
+below microbenchmark IPC because of deep call graphs and large working sets.
 
-- A large fraction of fleet CPU time was concentrated in a small set of
-  primitives such as memory allocation, hashing, string handling, and data
-  movement.
-- TLB behavior was a major source of stalls. That finding challenged the
-  simpler story that data-cache misses alone dominate server performance.
-- IPC was far below what a tight microbenchmark achieves, because production
-  code has deep call graphs, broad instruction footprints, and large working
-  sets.
-
-The methodology mattered as much as the result. Single-machine measurements
-could not have produced a stable fleet-level conclusion: hardware variance,
-traffic mix, and deployment state swamp the signal. By keeping the experiment
-continuous, multi-machine, and rate-based, the team produced a finding that
-survived production noise.
-
-The follow-up is equally instructive. AutoFDO and Facebook's BOLT
-(Panchenko et al., CGO '19) use sampled production profiles to feed compiler
-and linker optimization. This is the same loop this chapter teaches at small
-scale: measure the real bottleneck, connect it to a mechanism, then change
-layout or code generation so the hardware sees a better instruction and data
-path.
-
-The lab in this chapter operates at a smaller scale than a fleet, but the
-discipline is the same: name the variable, fix the baseline, sample long
-enough, report rates instead of raw counts, and refuse to stop until the
-mechanism is clearer than the noise.
+The follow-up, AutoFDO and BOLT (Panchenko et al., CGO '19), feeds sampled
+production profiles back into compiler and linker optimization. That is the
+same loop as the quicksort lab below, at fleet scale: name one variable, fix
+the baseline, report rates (IPC, miss rates) rather than raw counts, and
+change layout or code generation only after the mechanism is named. The lab
+does this on one machine; the discipline is identical.
 
 ## Summary
 
@@ -619,39 +608,58 @@ Key takeaways from this chapter:
 
 ## Further Reading
 
+### Essential
+
 - Denning, P. J. (1968). "The working set model for program behavior."
   *Communications of the ACM*. <https://doi.org/10.1145/363095.363141>
+
 - Denning, P. J. (1970). "Virtual Memory." *ACM Computing Surveys*.
   <https://doi.org/10.1145/356571.356573>
-- Aho, A. V., Denning, P. J., & Ullman, J. D. (1971). "Principles of
-  Optimal Page Replacement." *Journal of the ACM*.
-  <https://doi.org/10.1145/321623.321632>
-- Denning, P. J., & Schwartz, S. C. (1972). "Properties of the working-set
-  model." *Communications of the ACM*. <https://doi.org/10.1145/361268.361281>
-- Bensoussan, A., Clingen, C. T., & Daley, R. C. (1972). "The Multics
-  virtual memory." *Communications of the ACM*.
-  <https://doi.org/10.1145/355602.361306>
+
 - Carr, R. W., & Hennessy, J. L. (1981). "WSCLOCK — a simple and effective
   algorithm for virtual memory management." *ACM SIGOPS Operating Systems
   Review*. <https://doi.org/10.1145/1067627.806596>
+
 - Black, D. L., Rashid, R., Golub, D., & Hill, C. R. (1989). "Translation
   lookaside buffer consistency: a software approach."
   <https://doi.org/10.1145/68182.68193>
-- Navarro, J. E., Iyer, S., Druschel, P., & Cox, A. L. (2002). "Practical,
-  transparent operating system support for superpages."
-  <https://doi.org/10.1145/844128.844138>
+
 - Kanev, S., Darago, J. P., Hazelwood, K. M., Ranganathan, P., Moseley, T.,
   Wei, G.-Y., & Brooks, D. M. (2015). "Profiling a warehouse-scale
   computer." *ISCA*. <https://doi.org/10.1145/2749469.2750392>
-- Panchenko, M., Auler, R., Nell, B., & Ottoni, G. (2019). "BOLT: A
-  Practical Binary Optimizer for Data Centers and Beyond." *CGO*.
+
 - Gregg, B. (2020). *Systems Performance*, 2nd ed. Addison-Wesley.
   Chapters 2 and 6.
+
 - Drepper, U. (2007). *What Every Programmer Should Know About Memory.*
   <https://people.freebsd.org/~lstewart/articles/cpumemory.pdf>
+
 - Arpaci-Dusseau, R. H., & Arpaci-Dusseau, A. C. (2018). *Operating Systems:
   Three Easy Pieces.* Chapters 18–23.
+
+### Advanced
+
+- Aho, A. V., Denning, P. J., & Ullman, J. D. (1971). "Principles of
+  Optimal Page Replacement." *Journal of the ACM*.
+  <https://doi.org/10.1145/321623.321632>
+
+- Denning, P. J., & Schwartz, S. C. (1972). "Properties of the working-set
+  model." *Communications of the ACM*. <https://doi.org/10.1145/361268.361281>
+
+- Bensoussan, A., Clingen, C. T., & Daley, R. C. (1972). "The Multics
+  virtual memory." *Communications of the ACM*.
+  <https://doi.org/10.1145/355602.361306>
+
+- Navarro, J. E., Iyer, S., Druschel, P., & Cox, A. L. (2002). "Practical,
+  transparent operating system support for superpages."
+  <https://doi.org/10.1145/844128.844138>
+
+- Panchenko, M., Auler, R., Nell, B., & Ottoni, G. (2019). "BOLT: A
+  Practical Binary Optimizer for Data Centers and Beyond." *CGO*.
+
 - Linux kernel documentation: Pressure Stall Information and Transparent
   Hugepage Support. <https://docs.kernel.org/>
+
 - Valgrind manuals: <https://valgrind.org/docs/manual/>
+
 - Linux `perf` wiki: <https://perf.wiki.kernel.org/>

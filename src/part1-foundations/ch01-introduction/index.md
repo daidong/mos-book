@@ -66,13 +66,13 @@ et al., 2016). Figure 1.1 makes the boundary map explicit.
 
 The interesting question is which layer owns which decision. The answer
 is usually more specific than students expect. The table below uses
-**cgroup**, or control group, for the Linux kernel mechanism that groups
+**cgroup v2**, or control group, for the Linux kernel mechanism that groups
 processes so their resource use can be limited, accounted, and observed
 through a filesystem interface.
 
 | Production term | OS-level analogue | Where to observe it first | Typical failure mode |
 |---|---|---|---|
-| container | process tree + namespaces + cgroup | `/proc`, `/sys/fs/cgroup` | wrong limit, wrong namespace view |
+| container | process tree + namespaces + cgroup v2 | `/proc`, `/sys/fs/cgroup` | wrong limit, wrong namespace view |
 | pod CPU throttling | CFS bandwidth control | `cpu.stat`, `schedstat`, `top` | quota exhausted before period ends |
 | service timeout | socket wait + queueing | `ss`, `sar`, app logs | backlog, retransmit, or blocked peer |
 | agent tool call sandbox | `execve()` + credentials + filesystem policy | audit log, syscall trace, policy file | denied capability or path access |
@@ -108,10 +108,11 @@ limit by the kernel even when `kubectl` is the layer that flags it.
 Every chapter in this book trains the same three skills, in this order.
 
 **Understand** means naming the mechanism precisely. If we say Linux uses
-CFS, you should know that CFS orders runnable tasks by **virtual runtime**
-and picks the leftmost task in that ordering. If we say a memory limit was
-exceeded, you should know which counter moved, which boundary was crossed,
-and which kernel path enforces the limit.
+CFS, [Chapter 5](../../part2-process-scheduling/ch05-linux-scheduler/index.md) explains how it orders
+runnable tasks; for now, treat CFS as the mechanism behind pod CPU
+throttling in §1.2. If we say a memory limit was exceeded, you should know
+which counter moved, which boundary was crossed, and which kernel path
+enforces the limit.
 
 **Measure** means producing evidence rather than repeating folklore. A
 claim such as "fsync is expensive" is incomplete until it has a workload,
@@ -247,27 +248,17 @@ production incident almost never lives at one layer alone.
 
 Part I establishes the method. Later parts apply it to processes,
 scheduling, containers, Kubernetes, distributed systems, storage, and
-agent runtimes. Every chapter is expected to answer the same four questions:
-what is the mechanism, how do I observe it, where does it matter now, and
-how does it fail?
+agent runtimes, each chapter answering the same four questions: what is
+the mechanism, how do I observe it, where does it matter now, and how
+does it fail?
 
-The labs are how the book enforces that standard. A good lab asks you to
-predict a result before running anything, collect raw artifacts from your
-own environment, explain why the result did or did not match the
-prediction, and rule out at least one plausible alternative. AI tools for
-drafting and debugging make that requirement sharper rather than weaker:
-a lab that can be completed convincingly without original evidence is
-poorly designed.
-
-Each lab therefore uses a three-tier structure:
-
-- **Part A:** minimum experiment and first evidence
-- **Part B:** deeper comparison, interpretation, and exclusion of alternatives
-- **Part C:** optional extension or open-ended exploration
-
-By the end of the book, the target skill is the ability to observe an OS
-mechanism on a real system, explain the signal it produces, and defend
-the diagnosis under questioning.
+The labs enforce that standard: predict before you run, collect raw
+artifacts from your own environment, explain any mismatch, and rule out
+at least one alternative. Each lab uses three tiers — **Part A** (minimum
+experiment and first evidence), **Part B** (deeper comparison and
+exclusion of alternatives), and **Part C** (optional extension). The
+target skill is to observe an OS mechanism on a real system, explain the
+signal it produces, and defend the diagnosis under questioning.
 
 ## Summary
 
@@ -287,6 +278,8 @@ Four points carry the rest of the book:
   and page faults. The foundations are visible in the first trace.
 
 ## Further Reading
+
+### Essential
 
 - Arpaci-Dusseau, R. H. & Arpaci-Dusseau, A. C. (2018).
   *Operating Systems: Three Easy Pieces.* Introduction and Chapters 4–6.
@@ -309,5 +302,8 @@ Four points carry the rest of the book:
 - Gregg, B. (2020). *Systems Performance*, 2nd ed. Addison-Wesley.
   Chapters 1–2.
 - Kerrisk, M. (2010). *The Linux Programming Interface.* Chapters 24–28.
+
+### Advanced
+
 - Linux documentation: *Control Group v2*; `man 7 cgroups`; `man 2 execve`;
   `man 2 fork`; `man 1 strace`; and `man 1 perf-stat`.

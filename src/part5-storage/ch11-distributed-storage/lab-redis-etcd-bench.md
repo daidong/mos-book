@@ -33,7 +33,7 @@ sudo apt update
 sudo apt install -y docker.io redis-tools sysstat
 sudo usermod -aG docker $USER && newgrp docker
 
-# etcd benchmark tool (from Chapter 8's lab — reuse if already built)
+# etcd benchmark tool (from Chapter 8 lab — reuse if already built)
 export PATH=$PATH:$(go env GOPATH)/bin
 benchmark --help | head -3
 
@@ -49,7 +49,7 @@ three `appendfsync` policies.
 
 ### A.0 Predict before you measure
 
-Using only your fsync numbers from Lab 10 (Chapter 10) and the
+Using only your fsync numbers from Chapter 10 lab and the
 AOF semantics from Chapter 11 §11.4, write the following
 prediction in your report:
 
@@ -64,10 +64,10 @@ blank must explain *which writes pay an fsync each* (only the
 background writer / once per second / every command's reply) —
 not just "`always` is slower".
 
-A reasonable starting model on enterprise SSD: `everysec` is
+An illustrative starting model (enterprise SSD): `everysec` is
 essentially free per command (one fsync amortizes over
 ~10 000–50 000 commands), while `always` pays one fsync per
-command. If your Lab 10 measured ~1 ms per fdatasync, then
+command. If Chapter 10 lab measured ~1 ms per fdatasync, then
 stand-alone `always` cannot exceed 1 / 0.001 = 1000 ops/s, and
 your predicted `everysec : always` ratio should be at least 10×
 (often 50–100× on consumer hardware).

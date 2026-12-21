@@ -30,7 +30,7 @@ Starter scripts and manifests live in `code/ch08-etcd-raft/`.
 
 ### Docker inside the VM
 
-Install Docker Engine if you have not already (from Lab 6 / 7):
+Install Docker Engine if you have not already (see the Prerequisites section of Chapter 7 lab):
 
 ```bash
 sudo apt-get update
@@ -341,7 +341,7 @@ excludes it. Useful evidence: the timestamps of `FAIL` lines
 relative to the new-leader appearance in `endpoint status`, the
 fsync time on a single-node etcd benchmark from Part C as a
 lower bound for (3), or `docker logs etcd-new-leader` showing
-the `become leader` line. "My election completed at t+1.8 s but
+the `become leader` line. "(Illustrative example) My election completed at t+1.8 s but
 FAILs continued until t+3.2 s, so retry-storm (2) is part of the
 outage; the fsync number from Part C is 4 ms, so (3) cannot
 account for the gap" is the form of the argument.

@@ -18,8 +18,8 @@
 
 ## Background
 
-Four parts, progressing from passive inspection to active
-measurement to interference. Emphasis: the evidence contract
+Five parts (A–E; E is optional), progressing from passive
+inspection to active measurement to interference. Emphasis: the evidence contract
 from Chapter 3 — every performance claim needs two signals and
 one exclusion.
 

@@ -2,8 +2,8 @@
 
 > **Estimated time:** 4–5 hours
 >
-> **Prerequisites:** Chapter 3 concepts; Node.js 18+; Part I Ubuntu
-> environment
+> **Prerequisites:** Chapter 3 concepts; Node.js 18+; Chapter 1 lab, Part A
+> Ubuntu environment
 >
 > **Tools used:** `top`, `free`, `vmstat`, `cat /proc/vmstat`, `dmesg`,
 > `journalctl`, `ss`, `ps`, the RED method, and the USE method

@@ -14,7 +14,9 @@
 
 Run `kubectl get pods` on any production-sized Kubernetes
 cluster, and you almost always see at least one Pod with status
-`Pending`. Ask `kubectl describe`:
+`Pending`. Ask `kubectl describe`. The following excerpt is
+**illustrative** — the node and reason counts are example values,
+not taken from a specific production cluster:
 
 ```text
 Events:
@@ -90,7 +92,7 @@ scheduler and kubelet.
     │                     │                               │
     ▼                     ▼                               ▼
   controller-manager   kube-scheduler                   kubelet (per node)
-  (reconciles)         (places Pods)                   (enforces via cgroups)
+  (reconciles)         (places Pods)                   (enforces via cgroup v2)
 ```
 
 ![Kubernetes architecture: user interface and kubectl connect to the control plane (API server, scheduler, controller-manager, etcd), which manages worker nodes each running kubelet, kube-proxy, and Pods](figures/kubernetes-architecture.png)
@@ -170,7 +172,8 @@ deployment.yaml`, the Pods it creates land in etcd with no
 `nodeName`. The scheduler watches for exactly this condition. For
 each unscheduled Pod, three stages run in order:
 
-![Worked example of the Filter → Score → Bind pipeline. An unscheduled Pod requesting 4 CPU, 2 GiB, with a `gpu` toleration and a `zone=us-east` node affinity is matched against six cluster nodes. Filter rejects three of them on hard predicates (NodeResourcesFit, TaintToleration, NodeAffinity, VolumeBinding); Score ranks the three survivors using weighted plugins (LeastAllocated, NodeResourcesBalancedAllocation w=1, InterPodAffinity w=2) and picks Node 4 with score 82; Bind writes `spec.nodeName = Node 4` through the API server, persisting the decision through etcd Raft; the kubelet on Node 4 then watches and starts the containers.](figures/scheduler-pipeline.png)
+![Filter → Score → Bind pipeline placing a Pod requesting 4 CPU and 2 GiB on Node 4](figures/scheduler-pipeline.png)
+*Figure 9.2: Worked example of the Filter → Score → Bind pipeline. The full example, including the Filter rejections and the winning score, is worked through in the table below.*
 
 In pseudocode:
 
@@ -183,6 +186,20 @@ In pseudocode:
 
 3. BIND   — write pod.spec.nodeName = winner back to the API server.
 ```
+
+### Worked example (illustrative)
+
+The following run is the worked example shown in Figure 9.2. It is
+**illustrative and simplified**: the figure gives the Pod's
+requests, the three rejected nodes, and only the winning score, so
+no per-node rejection reasons or scores for the other survivors are
+invented here.
+
+| Stage | What happens in this example | Result |
+|---|---|---|
+| Filter | A Pod requesting 4 CPU and 2 GiB, with a `gpu` toleration and a `zone=us-east` node affinity, is tested against six nodes on hard predicates — NodeResourcesFit, TaintToleration, NodeAffinity, and VolumeBinding (named collectively in the figure) | 3 nodes rejected; 3 survive |
+| Score | The survivors are ranked with weighted scoring plugins: LeastAllocated, NodeResourcesBalancedAllocation (weight 1), and InterPodAffinity (weight 2) | Node 4 wins with score 82 (the only score the figure gives) |
+| Bind | `spec.nodeName = Node 4` is written through the API server, persisted in etcd via Raft; the kubelet on Node 4 then watches and starts the containers | Pod placed on Node 4 |
 
 The kubelet on the winning node watches for "Pods bound to me",
 picks this one up, and starts the containers. The decision is
@@ -251,7 +268,16 @@ start the Pod.
 ## 9.4 How do users steer the scheduler?
 
 The filter and score plugins are parameterized by declarative
-constraints in the Pod spec.
+constraints in the Pod spec. Table 9.1 collects all four constraint
+families in one place; the subsections below then show one YAML
+example for each.
+
+| Constraint family | Pod-spec field | Hard (Filter) or soft (Score) | What it matches | If unsatisfied |
+|---|---|---|---|---|
+| Taints / tolerations | Node `taints`; Pod `tolerations` | Hard for `NoSchedule` / `NoExecute`; soft (penalty) for `PreferNoSchedule` | Node taint key/value/effect against Pod tolerations | Pod cannot land on the node, or is evicted (`NoExecute`) |
+| Node affinity | `affinity.nodeAffinity` | Hard: `requiredDuringSchedulingIgnoredDuringExecution`; soft: `preferredDuringSchedulingIgnoredDuringExecution` | Node labels | Pod stays `Pending` (hard), or ranking is biased only (soft) |
+| Pod affinity / anti-affinity | `affinity.podAffinity` / `podAntiAffinity` | Hard for `required...`; soft for `preferred...` | Labels of Pods already running, grouped by `topologyKey` | Pod stays `Pending` (hard), or ranking is biased only (soft) |
+| Topology spread constraints | `topologySpreadConstraints` | Hard when `whenUnsatisfiable: DoNotSchedule`; soft when `ScheduleAnyway` | Distribution of matching Pods across a `topologyKey` domain | Pod stays `Pending` (hard), or placement proceeds with skew (soft) |
 
 ### Taints and tolerations
 
@@ -391,7 +417,7 @@ cluster has enough total resources for a new Pod, but those
 resources are scattered across nodes in unusable shapes:
 
 ```text
-Cluster: 3 nodes, each 8 CPU total.
+Illustrative example — cluster: 3 nodes, each 8 CPU total.
   Node A:  used 5 → free 3 (has GPU, tainted "team=ml")
   Node B:  used 2 → free 6 (no GPU)
   Node C:  used 7 → free 1 (has GPU)
@@ -413,29 +439,7 @@ adds a node, descheduler migrates Pods to defrag).
 
 ### Backfilling: a classical response
 
-HPC schedulers have dealt with a cousin of this problem for
-decades. **Backfilling**, introduced as the EASY scheduler on
-the Argonne IBM SP/2 (Lifka, 1995) and refined by Mu'alem and
-Feitelson (2001), allows the scheduler to run a smaller job
-earlier *as long as it does not delay the reserved start time of
-a head-of-line blocked job*. The reservation keeps the big job on
-track; small jobs fill the gaps. EASY backfill is still the
-default on Slurm, the workload manager that runs almost every
-large HPC cluster in 2024 (Yoo, Jette, & Grondona, 2003).
-
-More recent multi-resource cluster schedulers — Tetris (Grandl et
-al., 2014) and Quasar (Delimitrou & Kozyrakis, 2014) — generalize
-backfill into multi-dimensional bin-packing with online demand
-estimation. Sparrow (Ousterhout et al., 2013) takes the opposite
-tack: distribute the scheduling decision itself across many
-workers for sub-second latency on short jobs.
-
-The lab in this chapter has you implement FIFO and Backfill in a
-Python simulator to see the mechanism directly. Kubernetes does
-not schedule Pods exactly this way (it does not have explicit job
-reservations), but the intuition — "do not let a big pending
-request starve small feasible ones" — appears throughout real
-schedulers in the form of priority and preemption (§9.6).
+HPC schedulers have dealt with a cousin of this problem for decades: **backfilling**, introduced as the EASY scheduler on the Argonne IBM SP/2 (Lifka, 1995) and refined by Mu'alem and Feitelson (2001), runs a smaller job earlier as long as it does not delay the reserved start time of a head-of-line blocked job, keeping the big job on track while small jobs fill the gaps (EASY backfill is still the Slurm default, Yoo, Jette, & Grondona, 2003); multi-resource schedulers generalize the idea into multi-dimensional bin-packing (Tetris, Grandl et al., 2014; Quasar, Delimitrou & Kozyrakis, 2014), while Sparrow (Ousterhout et al., 2013) instead distributes the scheduling decision itself across many workers for sub-second latency. The Chapter 9 lab, Part A, has you implement FIFO and Backfill in a Python simulator to see the mechanism directly; Kubernetes does not schedule Pods exactly this way (it has no explicit job reservations), but the intuition — "do not let a big pending request starve small feasible ones" — appears throughout real schedulers as priority and preemption (§9.6).
 
 ## 9.6 How does priority change the picture?
 
@@ -525,7 +529,7 @@ Key takeaways from this chapter:
 
 ## Further Reading
 
-### Cluster scheduler lineage
+### Essential reading
 
 - Hindman, B., et al. (2011). "Mesos: A Platform for Fine-Grained
   Resource Sharing in the Data Center." *NSDI.*
@@ -542,24 +546,27 @@ Key takeaways from this chapter:
   (2016). "Borg, Omega, and Kubernetes: Lessons learned from
   three container-management systems over a decade." *CACM,*
   59(5).
-- Isard, M., et al. (2009). "Quincy: Fair Scheduling for
-  Distributed Computing Clusters." *SOSP.*
-  (Min-cost-flow scheduling under multiple constraints.)
-
-### Fairness and multi-resource scheduling
-
 - Ghodsi, A., Zaharia, M., Hindman, B., Konwinski, A., Shenker,
   S., & Stoica, I. (2011). "Dominant Resource Fairness: Fair
   Allocation of Multiple Resource Types." *NSDI.*
+- Kubernetes documentation: *Scheduling and Eviction.*
+  <https://kubernetes.io/docs/concepts/scheduling-eviction/>
+- Kubernetes documentation: *Scheduling Framework.*
+  <https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/>
+
+### Advanced reading
+
+- Isard, M., et al. (2009). "Quincy: Fair Scheduling for
+  Distributed Computing Clusters." *SOSP.*
+  (Min-cost-flow scheduling under multiple constraints.)
+### Fairness and multi-resource scheduling
 - Grandl, R., Ananthanarayanan, G., Kandula, S., Rao, S., &
   Akella, A. (2014). "Multi-resource Packing for Cluster
   Schedulers (Tetris)." *SIGCOMM.*
 - Delimitrou, C., & Kozyrakis, C. (2014). "Quasar:
   Resource-Efficient and QoS-Aware Cluster Management."
   *ASPLOS.*
-
 ### Backfill and HPC scheduling
-
 - Lifka, D. (1995). "The ANL/IBM SP Scheduling System." *Workshop
   on Job Scheduling Strategies for Parallel Processing (JSSPP).*
   (The original EASY backfill paper.)
@@ -568,22 +575,14 @@ Key takeaways from this chapter:
   Scheduling the IBM SP2 with Backfilling." *IEEE TPDS.*
 - Yoo, A. B., Jette, M. A., & Grondona, M. (2003). "SLURM: Simple
   Linux Utility for Resource Management." *JSSPP.*
-
 ### Distributed scheduling
-
 - Ousterhout, K., Wendell, P., Zaharia, M., & Stoica, I. (2013).
   "Sparrow: Distributed, Low Latency Scheduling." *SOSP.*
   (Decentralized scheduling for sub-second tasks.)
 - Karanasos, K., et al. (2015). "Mercury: Hybrid Centralized and
   Distributed Scheduling in Large Shared Clusters." *USENIX
   ATC.*
-
 ### Kubernetes-specific
-
-- Kubernetes documentation: *Scheduling and Eviction.*
-  <https://kubernetes.io/docs/concepts/scheduling-eviction/>
-- Kubernetes documentation: *Scheduling Framework.*
-  <https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/>
 - Kubernetes source tree, `pkg/scheduler/` — the actual code is
   surprisingly readable. Start at `pkg/scheduler/schedule_one.go`
   and follow the framework extension points.

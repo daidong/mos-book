@@ -53,9 +53,10 @@
 
 # Part VI: Operating Systems for the AI Era
 
-- [Chapter 12: Agent Runtimes](part6-ai-era/ch12-agent-runtimes/index.md)
-    - [Lab 12A: Build an Agent Sandbox](part6-ai-era/ch12-agent-runtimes/lab-agent-sandbox.md)
-    - [Lab 12B: Profile a ReAct Agent](part6-ai-era/ch12-agent-runtimes/lab-react-perf.md)
+- [Chapter 12: Agent Runtimes — Safety](part6-ai-era/ch12-agent-runtimes/index.md)
+    - [Lab 12: Build an Agent Sandbox](part6-ai-era/ch12-agent-runtimes/lab-agent-sandbox.md)
+- [Chapter 13: Agent Runtimes — Performance](part6-ai-era/ch13-agent-performance/index.md)
+    - [Lab 13: Profile and Optimize a ReAct Agent](part6-ai-era/ch13-agent-performance/lab-react-perf.md)
 
 ---
 

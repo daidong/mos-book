@@ -169,7 +169,7 @@ suboptimal packing.)
 - [ ] Tradeoff table present
 - [ ] (Optional) bonus workload described
 
-## Part C: Real K8s Scheduling Observation (Required)
+## Part C: Real Kubernetes Scheduling Observation (Required)
 
 **Goal:** Watch the real scheduler make and *fail* to make
 decisions.

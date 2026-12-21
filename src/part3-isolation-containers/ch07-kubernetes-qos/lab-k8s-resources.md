@@ -200,7 +200,7 @@ done
 Run a simple HTTP health check against the Pod from your host and
 record p50/p99 during throttled vs unthrottled windows. The
 easiest way: `kubectl exec` into the stress Pod and run
-`./wakeup_lat` from Chapter 4's lab. You should see p99 spikes
+`./wakeup_lat` from Chapter 4 lab. You should see p99 spikes
 correlated with throttling periods.
 
 ### B.4 Explain

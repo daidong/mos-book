@@ -42,7 +42,7 @@ Two mechanisms do almost all of the work:
 - **Namespaces** control **what the process can see**. Each namespace
   type (PID, network, mount, user, …) gives the process a private
   view of a kernel resource.
-- **Cgroups** control **what the process can use**. Each controller
+- **cgroup v2** controls **what the process can use**. Each controller
   (CPU, memory, I/O, pids) caps or accounts for a specific resource.
 
 Everything else — images, registries, image layers, Kubernetes —
@@ -98,10 +98,13 @@ When `clone()` creates a child with `CLONE_NEW*` flags, the kernel
 copies the parent's `nsproxy`, swaps in the new namespace objects,
 and attaches the result to the child. Different tasks sharing
 `nsproxy` see the same namespaces; different tasks with different
-`nsproxy`s do not. That is the entire mechanism. Two processes are
-"in the same container" iff their `nsproxy`, `css_set`, and
-relevant `cred` all match — a property you can verify by reading
-`/proc/<pid>/ns/` and `/proc/<pid>/cgroup`.
+`nsproxy`s do not. That is the entire mechanism. In practice, processes are
+"in the same container" when they share the same namespace set
+(the same `nsproxy`) and are charged to the same cgroup — check
+each half separately with `/proc/<pid>/ns/` and
+`/proc/<pid>/cgroup`. Credentials (`cred`) are per-task, not a
+container boundary: one container can hold processes running as
+different UIDs.
 
 ![task_struct fields that implement container identity: nsproxy points to namespace objects, cred holds credentials, cgroups points to cgroup memberships](figures/process_pointers.svg)
 *Figure 6.2: The kernel's view of a container is just three pointers in `task_struct`. `nsproxy` determines which namespaces the process sees; `cred` determines its capabilities; `cgroups` determines its resource budget. Docker, Kubernetes, and Podman all use these same three pointers; they differ in how they arrange the runtime, not in what the kernel sees.*
@@ -184,6 +187,8 @@ lrwxrwxrwx 1 dong dong 0 user   -> 'user:[4026531837]'
 lrwxrwxrwx 1 dong dong 0 uts    -> 'uts:[4026531838]'
 ```
 
+*Sample output; inode numbers vary by system.*
+
 Two processes are in the same namespace iff their symlinks point at
 the same inode number. This is also how `nsenter` works: it opens
 one of these files, calls `setns()` to join the namespace, and
@@ -191,11 +196,11 @@ leaves you inside the container with no Docker daemon involved.
 This is the operational definition of "running a process inside a
 container" — it has nothing to do with Docker as such.
 
-## 6.3 Cgroups v2
+## 6.3 cgroup v2
 
 Namespaces handle visibility. The other half of the container story
 is quantity: how much CPU, memory, or I/O is the process allowed to
-consume? That is the **cgroups** subsystem. A cgroup is a node in a
+consume? That is the **cgroup** subsystem. A cgroup is a node in a
 tree; controllers attached to the tree enforce resource limits and
 collect accounting data for every process in the subtree rooted at
 that node.
@@ -254,8 +259,8 @@ echo $$ | sudo tee /sys/fs/cgroup/mylab/cgroup.procs
 # Your shell (and everything it launches) is now capped at 512 MiB.
 ```
 
-You will recognize this pattern from Lab 2 in Chapter 3, which used
-cgroup memory limits to reproduce a p99 spike.
+You will recognize this pattern from Chapter 3 lab, Part A,
+which reproduced a p99 spike under memory pressure.
 
 ### How the kernel enforces limits
 
@@ -407,11 +412,12 @@ unprivileged caller.
 ### What rootless does not buy you
 
 User namespaces do not remove the shared-kernel threat. A kernel bug
-that bypasses the namespace check — and several such bugs have been
-CVE'd over the years (CVE-2022-0185, CVE-2022-0492, CVE-2023-0386
-are recent examples) — gives an attacker whatever privilege the
-kernel allows. Rootless containers also expand the kernel's attack
-surface to unprivileged callers, and every few years a new class of
+that bypasses the namespace check — CVE-2022-0185, a heap overflow
+in the filesystem-context parameter handling that was reachable
+from an unprivileged user namespace and led to local privilege
+escalation, is one concrete example — gives an attacker whatever
+privilege the kernel allows. Rootless containers also expand
+the kernel's attack surface to unprivileged callers, and every few years a new class of
 user-namespace-escape vulnerability appears. Walsh (2019) is the
 standard practitioner reference on the resulting threat model.
 
@@ -429,7 +435,8 @@ need stronger separation than Linux namespaces alone provide:
   heavier startup than runc, but full hardware-level isolation.
 - **Firecracker** (Agache et al., 2020). AWS's microVM monitor,
   the substrate underneath Lambda and Fargate. Boots a guest
-  kernel in ~125 ms and exposes a 4 KB attack surface to the
+  kernel in ~125 ms on the test hardware in Agache et al. (2020)
+  and exposes a 4 KB attack surface to the
   guest — dramatically smaller than a general-purpose VMM.
 
 All three present an OCI-compatible container interface to the
@@ -496,37 +503,36 @@ Key takeaways from this chapter:
 
 ## Further Reading
 
-### Lineage and historical papers
+### Essential reading
+
+- Biederman, E. W. (2006). "Multiple Instances of the Global Linux
+  Namespaces." *Linux Symposium.*
+- Menage, P. (2007). "Adding Generic Process Containers to the
+  Linux Kernel." *Linux Symposium.*
+- Kerrisk, M. (2013–2016). *Namespaces in Operation.* LWN.net series.
+  Start at <https://lwn.net/Articles/531114/>.
+- Linux kernel documentation: `Documentation/admin-guide/cgroup-v2.rst`.
+- Rice, L. (2020). *Container Security.* O'Reilly Media.
+  Companion talk: *Containers from Scratch* (KubeCon).
+- Drewry, W. (2012). "Dynamic seccomp policies (using BPF
+  filters)." LWN.net. <https://lwn.net/Articles/475043/>
+- `man 7 namespaces`, `man 7 cgroups`, `man 2 clone`,
+  `man 2 unshare`, `man 2 pivot_root`.
+
+### Advanced reading
 
 - Kamp, P.-H., & Watson, R. N. M. (2000). "Jails: Confining the
   omnipotent root." *SANE 2000.*
   <https://www.usenix.org/legacy/events/sane2000/full_papers/kamp/kamp_html/>
 - Price, D., & Tucker, A. (2004). "Solaris Zones: Operating System
   Support for Consolidating Commercial Workloads." *USENIX LISA.*
-- Biederman, E. W. (2006). "Multiple Instances of the Global Linux
-  Namespaces." *Linux Symposium.*
-- Menage, P. (2007). "Adding Generic Process Containers to the
-  Linux Kernel." *Linux Symposium.*
 - Hykes, S. (2013). "The future of Linux containers." Lightning
   talk, PyCon US 2013. (The original Docker public demo.)
 - Open Container Initiative (2015–). *Runtime and Image Format
   Specifications.* <https://opencontainers.org/>
-
-### Tutorials and references
-
-- Kerrisk, M. (2013–2016). *Namespaces in Operation.* LWN.net series.
-  Start at <https://lwn.net/Articles/531114/>.
-- Linux kernel documentation: `Documentation/admin-guide/cgroup-v2.rst`.
-- Rice, L. (2020). *Container Security.* O'Reilly Media.
-  Companion talk: *Containers from Scratch* (KubeCon).
 - Walsh, D. (2019). *Container Security.* O'Reilly Media.
 - Julia Evans. *What even is a container?*
   <https://jvns.ca/blog/2016/10/10/what-even-is-a-container/>
-- `man 7 namespaces`, `man 7 cgroups`, `man 2 clone`,
-  `man 2 unshare`, `man 2 pivot_root`.
-
-### Stronger isolation
-
 - Young, E., et al. (2019). "The True Cost of Containing: A gVisor
   Case Study." *HotCloud.*
 - Agache, A., Brooker, M., et al. (2020). "Firecracker: Lightweight
@@ -536,10 +542,5 @@ Key takeaways from this chapter:
   Container." *SOSP.* (Unikernels and lightweight VMs as a
   container alternative.)
 - Kata Containers project. <https://katacontainers.io/>
-
-### Syscall filtering
-
-- Drewry, W. (2012). "Dynamic seccomp policies (using BPF
-  filters)." LWN.net. <https://lwn.net/Articles/475043/>
 - Hallyn, S., & Morgan, A. G. (2008). "Linux Capabilities: Making
   Them Work." *Linux Symposium.*
