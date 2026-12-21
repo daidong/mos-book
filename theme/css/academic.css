@@ -1,24 +1,32 @@
 /*
- * Modern Operating Systems — academic textbook theme overlay for mdBook.
+ * Modern Operating Systems — book theme overlay for mdBook 0.5.
  *
  * Design intent
  * -------------
- * Make the rendered book read like a printed textbook, not a tech doc:
+ * Read like a well-produced technical book (the O'Reilly model: serif
+ * text face, humanist sans headings, humanist mono code), not like a
+ * documentation site.
  *
- *   - Source Serif 4 body text on a comfortable measure (~66 chars).
- *   - Inter for navigation chrome and toolbars (the only place sans goes).
- *   - JetBrains Mono for code, body-adjacent in size.
- *   - LaTeX booktabs-style tables (top + bottom rule + header rule, no zebras).
- *   - Differentiated callouts driven by the leading bold label
- *     (Note: / Warning: / Key insight: / Learning objectives / Tip:).
- *   - Chapter-title page with a "Chapter N" eyebrow and large serif title.
- *   - Refined figure-caption styling for the `![alt](file)` + `*Figure N: ...*`
- *     convention used in STYLE_GUIDE.md.
- *   - Print rules suitable for the single-page `print.html` -> Chrome -> PDF
- *     pipeline in the Makefile.
+ *   - Text:     Charter (macOS/iOS) or Source Serif 4 (web font), ~20 px
+ *               on a laptop (Medium's Charter size), 1.6 leading, a 38em
+ *               column ≈ 85 characters per line (measured), close to an
+ *               O'Reilly print page.
+ *   - Headings: Source Sans 3 — the sans companion of Source Serif.
+ *   - Code:     Source Code Pro — the mono companion of the same family.
+ *   - Sidebar:  a book table of contents — Part labels, hanging chapter
+ *               numbers, quiet lab entries, and an "on this page" list
+ *               of the current chapter's numbered sections only.
  *
- * Everything here is a layer on top of mdBook's default themes; remove the
- * `additional-css = [...]` line in book.toml to revert.
+ * IMPORTANT — units
+ * -----------------
+ * mdBook sets `:root { font-size: 62.5% }`, so 1rem = 10px, and its own
+ * chrome (menu bar, search, icons) is sized in rem.  Do NOT change the
+ * root size and do NOT size book text in rem: an earlier version did
+ * both, lost the specificity fight to `:root`, and rendered body text
+ * at 14.5px.  Book text is sized in px (fluid clamp) on `.content main`
+ * and in em below it.  The sidebar is sized in px.
+ *
+ * Remove the `additional-css` line in book.toml to revert to stock mdBook.
  */
 
 /* ====================================================================
@@ -26,208 +34,152 @@
  * ================================================================== */
 
 :root {
-    --mos-serif: Charter, "Iowan Old Style",
-                 "Source Serif 4", "Source Serif Pro",
-                 Cambria, Georgia, "Times New Roman", serif;
+    --mos-serif: Charter, "Bitstream Charter", "Source Serif 4",
+                 "Source Serif Pro", "Iowan Old Style", Cambria, Georgia, serif;
+    --mos-sans:  "Source Sans 3", "Source Sans Pro", "Myriad Pro",
+                 -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --mos-mono:  "Source Code Pro", "SF Mono", Menlo, Consolas,
+                 "DejaVu Sans Mono", monospace;
 
-    --mos-sans:  "Inter", "Source Sans 3", "Helvetica Neue",
-                 Arial, "Liberation Sans", sans-serif;
+    /* Heading face.  Set to var(--mos-serif) for an all-serif book. */
+    --mos-display: var(--mos-sans);
 
-    --mos-mono:  "JetBrains Mono", "Source Code Pro", Menlo,
-                 Consolas, "DejaVu Sans Mono", monospace;
+    /* mdBook reads these two for every <code> element (with !important). */
+    --mono-font: var(--mos-mono);
+    --code-font-size: 0.86em;
 
-    /* Palette — muted academic paper, navy accent. */
-    --mos-ink:        #1a1a1a;
-    --mos-body:       #2a2a2a;
-    --mos-muted:      #5a5a5a;
-    --mos-faint:      #8a8478;     /* lighter than muted, for eyebrows/labels */
-    --mos-accent:     #1f3a66;     /* navy — primary */
-    --mos-accent-2:   #6b3f1d;     /* oxblood — secondary, used for labels   */
-    --mos-rule:       #c7c2b3;     /* warm grey, like paper rules */
-    --mos-rule-strong:#7a7468;     /* darker rule for chapter/table caps    */
-    --mos-tint:       #f8f6ef;     /* faint cream, used sparingly           */
-    --mos-code-bg:    #f3f0e6;     /* slightly warmer than before           */
-    --mos-page-bg:    #fbfaf6;     /* paper tone */
+    /* Type scale.  Body grows smoothly from 17.5px (phone) through
+       19.4px (1280 wide), 19.9px (1512), 20.7px (1920) to 21.5px
+       (2560 and up).  Everything in the reading column is in em. */
+    --mos-fs-body: clamp(17.5px, 16.7px + 0.21vw, 21.5px);
+    --mos-leading: 1.6;
 
-    /* Callout palette — kept as fallbacks for legacy class hooks, but
-       the new callout treatment in §6 mostly avoids tinted backgrounds. */
-    --mos-note-rule:     #1f3a66;
-    --mos-warn-rule:     #b3530b;
-    --mos-insight-rule:  #2d6a4f;
-    --mos-tip-rule:      #6b3f1d;
+    /* Reading column.  Charter averages ~0.45em per character, so
+       38em ≈ 85 characters per line (measured in Chrome), ≈ 740px on a
+       1280 laptop, ≈ 790px at 1920, ≈ 820px at 2560.  Prose, code,
+       tables, figures and callouts all share this one width.  At this
+       width a code block shows 77 columns before scrolling (92% of the
+       book's 337 code blocks fit).  Raise to 42em for ~94 characters
+       per line and 83 code columns. */
+    --mos-measure: 38em;
+
+    /* Search bar and results use mdBook's variable. */
+    --content-max-width: 860px;
+    --sidebar-target-width: clamp(280px, 12vw + 130px, 340px);
+
+    /* Palette — paper, ink, navy, oxblood. */
+    --mos-ink:         #1a1a1a;
+    --mos-body:        #262626;
+    --mos-muted:       #5c5850;
+    --mos-faint:       #8a8478;
+    --mos-accent:      #1f3a66;   /* navy — primary */
+    --mos-accent-2:    #7a3e1d;   /* oxblood — labels */
+    --mos-rule:        #d6d0c1;
+    --mos-rule-strong: #7a7468;
+    --mos-tint:        #f2eee3;   /* objectives panel */
+    --mos-callout-bg:  #f4f1e8;
+    --mos-code-bg:     #f3f0e7;
+    --mos-page-bg:     #fbfaf6;
+
+    --mos-side-bg:      #f5f2ea;
+    --mos-side-fg:      #2b2a27;
+    --mos-side-muted:   #6c675d;
+    --mos-side-rule:    #e2dccd;
+    --mos-side-hover:   rgba(31, 58, 102, 0.05);
+    --mos-side-current: rgba(31, 58, 102, 0.09);
+
+    --mos-note-rule:    #1f3a66;
+    --mos-warn-rule:    #a4520f;
+    --mos-insight-rule: #2d6a4f;
+    --mos-tip-rule:     #7a3e1d;
 }
 
-/* Dark themes (mdBook .navy / .coal / .ayu).  We deliberately warm the
-   palette so it does NOT read as "AI dark mode" (cyan-on-near-black
-   with neon glow).  Background is dark warm parchment, accents are
-   amber + softened navy, body is paper-cream. */
+/* Dark themes (mdBook .navy / .coal / .ayu): warm dark paper, amber
+   accent — deliberately not the cyan-on-black "AI dark mode". */
 .navy, .coal, .ayu {
-    --mos-ink:        #ece4d4;
-    --mos-body:       #d2cab8;
-    --mos-muted:      #8e8676;
-    --mos-faint:      #6e6759;
-    --mos-accent:     #e0b079;     /* warm amber — primary in dark mode */
-    --mos-accent-2:   #c4d3e8;     /* faded parchment-blue — secondary  */
-    --mos-rule:       #3a352c;
-    --mos-rule-strong:#5a5346;
-    --mos-tint:       #221d15;
-    --mos-code-bg:    #1f1a13;
-    --mos-page-bg:    #1a1612;     /* warm dark, not cold blue           */
+    --mos-ink:         #ece4d4;
+    --mos-body:        #d6cebc;
+    --mos-muted:       #9a927f;
+    --mos-faint:       #7a7262;
+    --mos-accent:      #e0b079;
+    --mos-accent-2:    #d9a57a;
+    --mos-rule:        #3a352c;
+    --mos-rule-strong: #6a6252;
+    --mos-tint:        #241f17;
+    --mos-callout-bg:  #211c15;
+    --mos-code-bg:     #201b14;
+    --mos-page-bg:     #1a1612;
 
-    --mos-note-rule:     #c4d3e8;
-    --mos-warn-rule:     #e0b079;
-    --mos-insight-rule:  #a8c7a3;
-    --mos-tip-rule:      #e0b079;
+    --mos-side-bg:      #15120e;
+    --mos-side-fg:      #d6cebc;
+    --mos-side-muted:   #9a927f;
+    --mos-side-rule:    #2e2922;
+    --mos-side-hover:   rgba(224, 176, 121, 0.06);
+    --mos-side-current: rgba(224, 176, 121, 0.12);
+
+    --mos-note-rule:    #c4d3e8;
+    --mos-warn-rule:    #e0b079;
+    --mos-insight-rule: #a8c7a3;
+    --mos-tip-rule:     #e0b079;
+}
+
+/* Feed the palette into mdBook's own theme variables so the page, menu
+   bar, sidebar and bottom navigation share one paper tone. */
+html.light {
+    --bg: var(--mos-page-bg);
+    --sidebar-bg: var(--mos-side-bg);
+    --sidebar-fg: var(--mos-side-fg);
+    --sidebar-active: var(--mos-accent);
+    --sidebar-header-border-color: var(--mos-accent);
+    --icons: #8a8478;
+    --icons-hover: #1f3a66;
+    --links: #1f3a66;
+    --table-border-color: #e2dccd;
+    --scrollbar: #cfc8b8;
+}
+html.navy, html.coal, html.ayu {
+    --bg: var(--mos-page-bg);
+    --sidebar-bg: var(--mos-side-bg);
+    --sidebar-fg: var(--mos-side-fg);
+    --sidebar-active: var(--mos-accent);
+    --sidebar-header-border-color: var(--mos-accent);
+    --icons: #7a7262;
+    --icons-hover: #e0b079;
+    --links: #e0b079;
+    --table-border-color: #2e2922;
+    --scrollbar: #3a352c;
 }
 
 /* ====================================================================
- * 2. Page chrome — sidebar / menu / search
- *    Sans-serif, quiet, never compete with the body.
+ * 2. Reading column
  * ================================================================== */
-
-html {
-    font-size: 112.5%;   /* root 18px — bumps every rem/em uniformly */
-}
-
-html, body {
-    font-family: var(--mos-serif);
-    font-feature-settings: "kern", "liga", "onum";
-    font-variant-numeric: oldstyle-nums;
-}
-
-/* Subtle paper-tone background for the reading column on light themes. */
-html.light .page,
-html.rust .page {
-    background: var(--mos-page-bg);
-}
-
-.menu-bar,
-.menu-title,
-.sidebar,
-.nav-chapters,
-.mobile-nav-chapters {
-    font-family: var(--mos-sans);
-    font-feature-settings: normal;
-    font-variant-numeric: normal;
-}
-
-.menu-title {
-    font-weight: 600;
-    letter-spacing: -0.005em;
-}
-
-/* ====================================================================
- * 3. Layout, body type, measure, leading
- *
- * Strategy
- * --------
- * mdBook centers `.content main` inside `--content-max-width` within
- * `.page-wrapper` — which is itself offset by the sidebar width.  On
- * very wide monitors that produces a "right-shifted" reading column
- * floating in a sea of empty space, plus stair-stepped left edges where
- * each block (prose, table, figure) auto-centers to its own max-width.
- *
- * We replace that with a Tufte/textbook strategy:
- *
- *   1. Anchor content at a small, fluid LEFT gutter past the sidebar.
- *      No auto-centering.  Every block — prose, table, figure, code —
- *      shares the same left edge.  The eye returns to a fixed column.
- *   2. Wide elements (tables, figures, images, code) break out only to
- *      the RIGHT of the prose column, never offset left.
- *   3. Type is fluid via clamp() — no stepped media-query bumps.  Body
- *      scales smoothly from ~17px on a phone to ~23px on a 4K display.
- * ================================================================== */
-
-:root {
-    /* One column, one width.  Prose, tables, code, figures, captions,
-       callouts — everything shares this measure so the right edge of
-       the page is a single line, not a stair-step.  78ch is a touch
-       wider than Bringhurst's ideal for serif body, but the trade-off
-       buys visual consistency with reference tables and code blocks
-       that need a few extra columns to read.  Anything larger than
-       this width scrolls horizontally rather than breaking out. */
-    --content-max-width: min(80ch, calc(100vw - 4rem));
-    --mos-measure:       min(78ch, 100%);
-    --mos-measure-wide:  var(--mos-measure);
-
-    /* Fluid left gutter past the sidebar — small on laptops, generous
-       on wide monitors.  Right side is unconstrained so wide elements
-       can extend up to --content-max-width. */
-    --mos-gutter-left:   clamp(1.25rem, 4vw, 5rem);
-
-    /* Fluid base size: 17px → 23px between 320px and 2400px viewports.
-       Headings derive from this scale via the calc()s below. */
-    --mos-fs-body:       clamp(1.0625rem, 0.92rem + 0.45vw, 1.45rem);
-    --mos-fs-h1:         clamp(2.0rem,    1.45rem + 1.7vw, 3.5rem);
-    --mos-fs-h2:         clamp(1.5rem,    1.15rem + 1.1vw, 2.4rem);
-    --mos-fs-h3:         clamp(1.22rem,   1.05rem + 0.55vw, 1.7rem);
-    --mos-fs-h4:         clamp(1.1rem,    0.95rem + 0.4vw,  1.45rem);
-    --mos-fs-lead:       clamp(1.15rem,   1.0rem + 0.5vw,  1.55rem);
-}
-
-html, body {
-    font-family: var(--mos-serif);
-    font-size: var(--mos-fs-body);   /* drives rem-based child sizing */
-}
 
 .content main {
     font-family: var(--mos-serif);
     font-size: var(--mos-fs-body);
-    line-height: 1.68;
+    line-height: var(--mos-leading);
     color: var(--mos-body);
-    hyphens: auto;
-    text-rendering: optimizeLegibility;
-    font-feature-settings: "kern", "liga", "onum";
-
-    /* Center within the VIEWPORT, not within the residual area after
-       the sidebar.  The sidebar offset makes mdBook's plain margin-auto
-       centering visually right-shifted on wide screens.  We compensate:
-       margin-left = 50vw − content/2 − sidebar, clamped by the gutter
-       so it never goes negative on narrow screens.  Internal blocks
-       still all share one left edge (set on `.content main > *`). */
-    margin-inline-start: max(
-        var(--mos-gutter-left),
-        calc(50vw
-             - var(--content-max-width) / 2
-             - var(--sidebar-width, 0px))
-    );
-    margin-inline-end: auto;
-    max-width: var(--content-max-width);
-}
-
-/* Sidebar collapsed via the toggle: .page-wrapper translates left by
-   the sidebar width, so the centering math no longer needs to subtract
-   the sidebar offset. */
-#mdbook-sidebar-toggle-anchor:not(:checked) ~ .page-wrapper .content main {
-    margin-inline-start: max(
-        var(--mos-gutter-left),
-        calc(50vw - var(--content-max-width) / 2)
-    );
-}
-
-/* All direct children share one left edge — never auto-center. */
-.content main > * {
     max-width: var(--mos-measure);
-    margin-left:  0;
-    margin-right: 0;
+    margin-inline: auto;          /* centered in the area right of the sidebar */
+    padding-bottom: 4em;
+    /* Ragged-right text at ~68 characters needs no hyphenation; it is
+       switched on below 720px, where the measure gets short. */
+    hyphens: manual;
+    text-rendering: optimizeLegibility;
+    font-optical-sizing: auto;
+    font-kerning: normal;
+    font-variant-ligatures: common-ligatures;
 }
 
-/* Wide elements break out to the right, up to the content cap. */
-.content main > table,
-.content main > pre,
-.content main > div,
-.content main > figure,
-.content main > p:has(> img:only-child),
-.content main > p > img {
-    max-width: var(--mos-measure-wide);
-    width:     100%;
+/* One column, one left edge, one right edge.  Wide content scrolls
+   inside its own box rather than breaking the measure. */
+.content main > * {
+    max-width: 100%;
+    margin-inline: 0;
 }
-
-/* Tighten leading inside lists (paragraphs inside <li> need less air). */
-.content main li > p { line-height: 1.62; }
 
 /* ====================================================================
- * 4. Headings — chapter title, sections, subsections
+ * 3. Headings
  * ================================================================== */
 
 .content h1,
@@ -236,76 +188,60 @@ html, body {
 .content h4,
 .content h5,
 .content h6 {
-    font-family: var(--mos-serif);
+    font-family: var(--mos-display);
     color: var(--mos-ink);
     font-weight: 600;
     line-height: 1.2;
-    letter-spacing: -0.005em;
-}
-
-/* Chapter title: large, with a navy accent rule below.
-   The "Chapter N: …" prefix in the markdown becomes the visual title;
-   the text-indent / pseudo-element trick below pulls the chapter number
-   into a small eyebrow above. */
-/* Default H1 (no detected "Chapter N:" prefix) — quiet single-line title.
-   Most chapters will get the rebuilt .has-chapter-eyebrow form below. */
-.content h1 {
-    font-size: var(--mos-fs-h1);
-    line-height: 1.1;
-    margin-top: 0.3em;
-    margin-bottom: 1em;
-    padding-bottom: 0.3em;
-    border-bottom: 1px solid var(--mos-accent);
-    color: var(--mos-ink);
-    letter-spacing: -0.012em;
+    letter-spacing: -0.008em;
     font-variant-numeric: lining-nums;
-    max-width: var(--mos-measure-wide);
+    text-wrap: balance;
 }
 
-/* Chapter opener — "CHAPTER N" eyebrow above a serif display title with
-   an optional italic subtitle, terminated by a thin–thick double rule.
-   Built by theme/callouts.js parsing the H1's "Chapter N: ..." text. */
+/* Plain H1 (Preface and any page without a "Chapter N:" prefix). */
+.content h1 {
+    font-size: 2.35em;
+    line-height: 1.1;
+    letter-spacing: -0.018em;
+    margin: 1.1em 0 0.9em;
+    padding-bottom: 0.4em;
+    border-bottom: 1px solid var(--mos-rule-strong);
+}
+
+/* Chapter / lab / appendix opener, built by theme/callouts.js from
+   "Chapter N: Title — Subtitle":
+       CHAPTER 5
+       Linux Scheduler Internals and Observability
+       subtitle (serif italic)
+   closed by a thin-over-thick rule.  The h1 itself is 1em so each
+   span sizes against body text. */
 .content h1.has-chapter-eyebrow {
-    margin-top: clamp(1.5rem, 4vh, 3.5rem);
-    margin-bottom: clamp(1.6rem, 3vh, 2.8rem);
-    padding-bottom: 0.7em;
+    font-size: 1em;
+    letter-spacing: normal;
+    margin: 2.2em 0 2em;
+    padding-bottom: 1.1em;
     border-bottom: none;
     position: relative;
-    color: var(--mos-ink);
-    letter-spacing: normal;
-    line-height: 1.05;
-    /* Double rule via background-image: thin top + thick bottom on the
-       ::after element below, like a title-page rule in a printed book. */
 }
 
 .content h1.has-chapter-eyebrow .chapter-eyebrow {
     display: block;
     font-family: var(--mos-sans);
-    font-size: clamp(0.72rem, 0.6rem + 0.18vw, 0.85rem);
+    font-size: 0.8em;
     font-weight: 600;
-    letter-spacing: 0.22em;
+    letter-spacing: 0.18em;
     text-transform: uppercase;
     color: var(--mos-accent-2);
-    margin-bottom: 0.95em;
-    /* A small leading mark — em-dash — gives the eyebrow a printed feel. */
-}
-.content h1.has-chapter-eyebrow .chapter-eyebrow::before {
-    content: "";
-    display: inline-block;
-    width: 1.6em;
-    border-top: 1px solid var(--mos-accent-2);
-    transform: translateY(-0.28em);
-    margin-right: 0.7em;
+    margin-bottom: 0.7em;
 }
 
 .content h1.has-chapter-eyebrow .chapter-title {
     display: block;
-    font-family: var(--mos-serif);
+    font-family: var(--mos-display);
+    font-size: 2.5em;
     font-weight: 600;
-    font-size: var(--mos-fs-h1);
-    line-height: 1.06;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
     color: var(--mos-ink);
-    letter-spacing: -0.014em;
     text-wrap: balance;
 }
 
@@ -314,710 +250,739 @@ html, body {
     font-family: var(--mos-serif);
     font-style: italic;
     font-weight: 400;
-    font-size: clamp(1.1rem, 0.9rem + 0.6vw, 1.6rem);
-    line-height: 1.25;
-    color: var(--mos-muted);
-    margin-top: 0.45em;
+    font-size: 1.3em;
+    line-height: 1.3;
     letter-spacing: 0;
+    color: var(--mos-muted);
+    margin-top: 0.5em;
     text-wrap: balance;
 }
 
-/* Double rule under the chapter opener: thin line, gap, thick line —
-   the classical "title-page" rule used by university presses. */
 .content h1.has-chapter-eyebrow::after {
     content: "";
-    display: block;
-    margin-top: 1.0em;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
     height: 4px;
-    border-top:    0.6px solid var(--mos-rule-strong);
-    border-bottom: 2px   solid var(--mos-accent);
-    background:    transparent;
+    border-top: 1px solid var(--mos-rule-strong);
+    border-bottom: 2px solid var(--mos-accent);
 }
 
+/* The permalink anchor on the opener: invisible until hover. */
 .content h1 .chapter-anchor {
-    /* The auto-injected mdBook anchor link — keep it functional but
-       invisible until hover, so it doesn't clutter the title. */
     position: absolute;
-    inset-inline-start: -1.4em;
-    inset-block-start: 0.35em;
+    inset-inline-start: -1.2em;
+    top: 0;
     width: 1em;
     height: 1em;
     opacity: 0;
     border: none;
     transition: opacity 0.15s ease;
 }
-.content h1:hover .chapter-anchor { opacity: 0.45; }
-.content h1 .chapter-anchor:hover { opacity: 1; }
+.content h1:hover .chapter-anchor { opacity: 0.5; }
 .content h1 .chapter-anchor::before {
     content: "§";
     color: var(--mos-faint);
-    font-size: 0.7em;
-    font-weight: 400;
+    font-family: var(--mos-serif);
 }
 
-/* Numbered top-level sections (§N.M …).  Removed the full-width rule —
-   too dev-doc.  Instead use a short rule above the heading and tint
-   the leading number in oxblood, like a printed-textbook section. */
+/* Numbered sections (N.M).  A short navy rule above marks the break. */
 .content h2 {
-    font-size: var(--mos-fs-h2);
-    font-weight: 600;
-    line-height: 1.2;
-    margin-top: 2.8em;
-    margin-bottom: 0.55em;
-    padding-bottom: 0;
-    border-bottom: none;
-    color: var(--mos-ink);
-    letter-spacing: -0.008em;
-    font-variant-numeric: oldstyle-nums;
-    max-width: var(--mos-measure-wide);
-    position: relative;
+    font-size: 1.55em;
+    margin: 2.3em 0 0.6em;
+    padding: 0;
+    border: none;
 }
-
-/* Short rule above each H2 — separates sections without a full underline. */
 .content h2::before {
     content: "";
     display: block;
-    width: 2.4em;
-    height: 0;
-    border-top: 1.5px solid var(--mos-accent);
-    margin-bottom: 0.85em;
+    width: 1.6em;
+    border-top: 2px solid var(--mos-accent);
+    margin-bottom: 0.7em;
 }
 
-/* Tint the leading "N.M" number in oxblood. CSS can't easily target the
-   first word, so we use ::first-letter as a soft fallback (colors only
-   the first character). For full effect we rely on lining-nums + color
-   inherited via the visual scheme of the heading itself. The number
-   reads in slightly lighter ink — that's the intent. */
-.content h2 {
-    /* Old-style numerals on the section number give it the textbook feel. */
-    font-feature-settings: "kern", "liga", "onum";
-}
-
-/* §N.M.K subsection — italic serif, no rule. */
 .content h3 {
-    font-size: var(--mos-fs-h3);
-    font-weight: 600;
-    font-style: italic;
-    margin-top: 2.1em;
-    margin-bottom: 0.4em;
-    color: var(--mos-ink);
+    font-size: 1.22em;
+    margin: 1.9em 0 0.45em;
 }
 
-/* §N.M.K.L sub-subsection.  Lifts a small amount above body. */
 .content h4 {
-    font-size: var(--mos-fs-h4);
+    font-size: 1.03em;
     font-weight: 700;
-    margin-top: 1.55em;
-    margin-bottom: 0.3em;
-    color: var(--mos-ink);
-    letter-spacing: 0.005em;
+    margin: 1.6em 0 0.35em;
+    letter-spacing: 0;
 }
 
 .content h5,
 .content h6 {
-    font-size: 1.05em;
+    font-size: 0.86em;
     font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     color: var(--mos-muted);
-    margin-top: 1.3em;
-    margin-bottom: 0.3em;
+    margin: 1.4em 0 0.3em;
 }
 
-/* First paragraph after the H1 (or H1 + chapter-eyebrow): lead-in size
-   with a refined drop cap.  The drop cap sits 3 lines tall, kerned
-   carefully — a printed-book versal letter, not a magazine flourish. */
+/* Headings that directly follow another heading need less air. */
+.content h2 + h3,
+.content h3 + h4 { margin-top: 0.8em; }
+
+/* First paragraph after a page title: slightly larger lead with a
+   three-line drop cap. */
 .content h1 + p {
-    font-size: var(--mos-fs-lead);
+    font-size: 1.1em;
     line-height: 1.55;
     color: var(--mos-ink);
-    margin-top: 0.7em;
-    font-feature-settings: "kern", "liga";   /* lining nums in lead text */
-    font-variant-numeric: lining-nums;
 }
-
 .content h1 + p::first-letter {
     font-family: var(--mos-serif);
     font-weight: 600;
     font-style: normal;
     color: var(--mos-accent);
     float: left;
-    font-size: 3.05em;
-    line-height: 0.86;
-    padding: 0.07em 0.06em 0 0;
-    margin-right: 0.04em;
-    margin-top: 0.04em;
-    /* Slight optical alignment: most versal letters need a hair of left
-       compensation so they hang correctly off the prose left edge. */
-    margin-left: -0.04em;
-    text-transform: none;
-}
-
-/* Don't drop-cap if the first paragraph is actually a blockquote
-   (e.g. the Learning Objectives callout that starts every chapter). */
-.content h1 + blockquote::first-letter,
-.content h1 + blockquote *::first-letter {
-    all: unset;
-}
-
-/* Anchor link icons on hover — quieter than mdBook's default. */
-.content a.header {
-    color: inherit;
-    border-bottom: none;
-}
-
-.content a.header:hover {
-    color: var(--mos-accent);
+    font-size: 3.15em;
+    line-height: 0.85;
+    padding: 0.06em 0.08em 0 0;
+    margin-left: -0.03em;
 }
 
 /* ====================================================================
- * 5. Paragraphs, lists, horizontal rules
+ * 4. Paragraphs, lists, rules
  * ================================================================== */
 
+/* mdBook pins p/ul/ol to `line-height: 1.45em`; take the leading from
+   the column (or from the callout/table that contains them) instead. */
+.content p,
+.content ul,
+.content ol { line-height: inherit; }
+
 .content p {
-    margin: 0 0 1.15em;
+    margin: 0 0 1em;
     color: var(--mos-body);
 }
 
-/* Bold key terms — keep them in body ink, not accent.  Following
-   STYLE_GUIDE: bold marks the *first use* of a key term, not emphasis.
-   We use weight 700 + body ink so the term reads as a definition,
-   not a colored shout. */
 .content p > strong,
 .content li > strong {
     font-weight: 700;
     color: var(--mos-ink);
 }
 
-/* Italic for emphasis and book/paper titles — slightly lifted ink. */
 .content p > em,
-.content li > em {
-    color: var(--mos-ink);
-}
+.content li > em { color: var(--mos-ink); }
 
 .content ul,
 .content ol {
-    padding-left: 1.7em;
+    padding-left: 1.6em;
+    margin: 0 0 1.1em;
+}
+.content li { margin: 0.35em 0; }
+.content li > p { margin: 0.3em 0; }
+.content li::marker { color: var(--mos-faint); }
+.content ol > li::marker {
+    font-family: var(--mos-sans);
+    font-weight: 600;
+    color: var(--mos-muted);
 }
 
-.content li {
-    margin: 0.4em 0;
-}
-
-.content li p {
-    margin: 0.3em 0;
-}
-
-/* Section break: a scholarly-press dinkus.  Three centered pinwheel
-   asterisks (Unicode "asterism" U+2042) read more like a printed-book
-   section break than mdBook's default <hr>.  The container is sized
-   to the prose column so the dinkus is centered within the reading
-   measure, not the wide measure. */
+/* Section break: centered asterism. */
 .content hr {
     border: none;
-    text-align: center;
-    margin: 2.6em 0 2.4em;
     height: auto;
+    text-align: center;
+    margin: 2.4em 0;
     overflow: visible;
-    max-width: var(--mos-measure);
-    color: var(--mos-faint);
 }
-
 .content hr::before {
-    content: "\2042";              /* ⁂ asterism */
-    display: inline-block;
+    content: "\2042";
     font-family: var(--mos-serif);
     font-size: 1.2em;
-    color: var(--mos-faint);
-    letter-spacing: 0;
     line-height: 1;
+    color: var(--mos-faint);
 }
 
 /* ====================================================================
- * 6. Callouts — LaTeX environments, not doc-site boxes
+ * 5. Callouts
  *
- * Markdown convention (STYLE_GUIDE.md):
- *   > **Note:** ...
- *   > **Warning:** ...
- *   > **Key insight:** ...
- *   > **Tip:** ...
- *   > **Learning objectives**  ...
- *
- * theme/callouts.js classifies each blockquote and adds .callout +
- * .callout-{note,warning,insight,tip,objectives} plus .callout-label
- * on the leading <strong>.  We render each as a LaTeX environment:
- * a small-caps label set in the accent colour above the body, with
- * a thin rule on the left and no tinted background.  The colour is
- * the only thing that varies between types.
+ * theme/callouts.js tags blockquotes that start with a bold label
+ * (Note: / Warning: / Key insight: / Tip: / Learning objectives) with
+ * .callout + .callout-{note,warning,insight,tip,objectives}.
+ * Rendered as book "sidebars": a tinted panel, a coloured left rule,
+ * and a small-caps label on its own line.
  * ================================================================== */
 
-/* Plain blockquote (no callout class) — treat as a real prose
-   quotation, not a boxed aside.  Hanging quote-mark, italic body,
-   no background fill. */
+/* Plain blockquote — a real quotation. */
 .content blockquote {
-    margin: 1.6em 0 1.6em 1.5em;
-    padding: 0 0 0 1.4em;
-    border-left: 1px solid var(--mos-rule);
+    margin: 1.6em 0 1.6em 1.2em;
+    padding: 0 0 0 1.2em;
+    border: none;
+    border-left: 1px solid var(--mos-rule-strong);
     background: transparent;
     color: var(--mos-muted);
     font-style: italic;
-    font-size: 1em;
-    line-height: 1.55;
-    max-width: calc(var(--mos-measure) - 1.5em);
     border-radius: 0;
 }
-
 .content blockquote p:first-child { margin-top: 0; }
 .content blockquote p:last-child  { margin-bottom: 0; }
 
-/* Classified callouts override the quotation styling. */
 .content blockquote.callout {
     margin: 1.8em 0;
-    padding: 0.2em 0 0.2em 1.4em;
-    border-left: 2px solid var(--mos-accent);
-    background: transparent;
+    padding: 0.95em 1.3em 1em 1.25em;
+    border: none;
+    border-left: 3px solid var(--mos-accent);
+    border-radius: 0 4px 4px 0;
+    background: var(--mos-callout-bg);
     color: var(--mos-body);
     font-style: normal;
-    font-size: 1em;
-    line-height: 1.62;
-    max-width: var(--mos-measure-wide);
-    border-radius: 0;
+    font-size: 0.95em;
+    line-height: 1.58;
 }
 
-/* The label — set as a small-caps run-in heading above the body. */
 .content blockquote.callout .callout-label {
     display: block;
     font-family: var(--mos-sans);
     font-size: 0.78em;
     font-weight: 700;
-    letter-spacing: 0.18em;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--mos-accent);
-    margin: 0 0 0.45em;
-    /* Strip the trailing colon visually — we already have the rule and
-       the spacing to mark the boundary. */
-}
-.content blockquote.callout .callout-label::after {
-    content: "";
+    margin: 0 0 0.4em;
 }
 
-/* Per-type accent colour.  Only the rule + label colour changes — the
-   body text stays in --mos-body so the eye doesn't stagger between
-   callouts when scanning the page. */
-.content blockquote.callout-note     { border-left-color: var(--mos-note-rule); }
-.content blockquote.callout-note     .callout-label { color: var(--mos-note-rule); }
+.content blockquote.callout-note    { border-left-color: var(--mos-note-rule); }
+.content blockquote.callout-note    .callout-label { color: var(--mos-note-rule); }
+.content blockquote.callout-warning { border-left-color: var(--mos-warn-rule); }
+.content blockquote.callout-warning .callout-label { color: var(--mos-warn-rule); }
+.content blockquote.callout-insight { border-left-color: var(--mos-insight-rule); }
+.content blockquote.callout-insight .callout-label { color: var(--mos-insight-rule); }
+.content blockquote.callout-tip     { border-left-color: var(--mos-tip-rule); }
+.content blockquote.callout-tip     .callout-label { color: var(--mos-tip-rule); }
 
-.content blockquote.callout-warning  { border-left-color: var(--mos-warn-rule); }
-.content blockquote.callout-warning  .callout-label { color: var(--mos-warn-rule); }
+/* Deep dives and other bold run-in asides: neutral rule. */
+.content blockquote.callout-aside { border-left-color: var(--mos-rule-strong); }
+.content blockquote.callout-aside .callout-label { color: var(--mos-muted); }
+.content blockquote.callout-runin > p:first-child > strong:first-child {
+    font-family: var(--mos-sans);
+    font-weight: 700;
+    color: var(--mos-ink);
+}
 
-.content blockquote.callout-insight  { border-left-color: var(--mos-insight-rule); }
-.content blockquote.callout-insight  .callout-label { color: var(--mos-insight-rule); }
-
-.content blockquote.callout-tip      { border-left-color: var(--mos-tip-rule); }
-.content blockquote.callout-tip      .callout-label { color: var(--mos-tip-rule); }
-
-/* Learning objectives — the chapter-opening environment.  Set apart
-   with a thin top + bottom rule (like a LaTeX abstract or a
-   theorem environment), no left-side rule. */
-.content blockquote.callout-objectives {
-    margin: 1.8em 0 2.4em;
-    padding: 1.2em 0 1.1em;
+/* Lab front matter: Estimated time / Prerequisites / Tools used as a
+   two-column facts panel with hanging labels. */
+.content blockquote.callout-labmeta {
+    margin: 0 0 2.2em;
+    padding: 1em 1.4em;
     border-left: none;
-    border-top:    1px solid var(--mos-rule-strong);
-    border-bottom: 1px solid var(--mos-rule-strong);
-    background: transparent;
-    color: var(--mos-body);
-    line-height: 1.62;
-    max-width: var(--mos-measure-wide);
-    font-size: 0.97em;
+    border-radius: 4px;
+    background: var(--mos-tint);
+    font-size: 0.93em;
+}
+.content blockquote.callout-labmeta > p {
+    padding-left: 8.6em;
+    margin: 0.35em 0;
+}
+/* Label is 0.8em, so its 10.75em equals the paragraph's 8.6em. */
+.content blockquote.callout-labmeta .meta-label {
+    display: inline-block;
+    width: 10.75em;
+    margin-left: -10.75em;
+    font-family: var(--mos-sans);
+    font-size: 0.8em;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--mos-accent-2);
+    vertical-align: 0.08em;
 }
 
+/* Learning objectives — the chapter-opening panel. */
+.content blockquote.callout-objectives {
+    margin: 0 0 2.4em;
+    padding: 1.15em 1.5em 1.2em;
+    border: none;
+    border-radius: 4px;
+    background: var(--mos-tint);
+    font-size: 0.95em;
+}
 .content blockquote.callout-objectives .callout-label {
     color: var(--mos-accent);
-    font-size: 0.74em;
-    letter-spacing: 0.22em;
-    margin-bottom: 0.7em;
+    margin-bottom: 0.6em;
 }
-
-/* Style the list inside Learning objectives so it reads like an
-   abstract: tighter line-height, hanging bullets, slightly muted ink. */
 .content blockquote.callout-objectives ul {
-    margin: 0;
-    padding-left: 1.2em;
+    margin: 0.4em 0 0;
+    padding-left: 1.3em;
 }
-.content blockquote.callout-objectives li {
-    margin: 0.35em 0;
-    padding-left: 0.2em;
-}
+.content blockquote.callout-objectives li { margin: 0.3em 0; }
 .content blockquote.callout-objectives li::marker {
-    color: var(--mos-faint);
     content: "—  ";
+    color: var(--mos-faint);
 }
 
 /* ====================================================================
- * 7. Tables — LaTeX booktabs
+ * 6. Tables — booktabs: top, header and bottom rules only
  * ================================================================== */
 
-/* Booktabs — the LaTeX standard for academic tables.
-   Top + bottom rule (1.5px), single header rule (0.8px), no zebras,
-   no vertical rules.  Header set in small-caps oxblood; body in body
-   ink.  Old-style figures throughout; numeric cells right-align by
-   author hint or by tabular-nums + a `.numeric` opt-in. */
-.content table {
-    border-collapse: collapse;
-    margin: 2em 0;
-    font-family: var(--mos-serif);
-    font-size: 0.96em;
-    line-height: 1.5;
-    border-spacing: 0;
-    width: 100%;
-    max-width: var(--mos-measure-wide);
-    border-top:    1.4px solid var(--mos-rule-strong);
-    border-bottom: 1.4px solid var(--mos-rule-strong);
-    font-feature-settings: "kern", "liga", "tnum";  /* tabular nums */
-    font-variant-numeric: tabular-nums lining-nums;
+.content .table-wrapper {
+    margin: 1.8em 0;
+    overflow-x: auto;
 }
 
+.content table {
+    border-collapse: collapse;
+    border-spacing: 0;
+    width: 100%;
+    margin: 1.8em 0;
+    font-family: var(--mos-serif);
+    font-size: 0.9em;
+    line-height: 1.5;
+    border-top: 1.5px solid var(--mos-rule-strong);
+    border-bottom: 1.5px solid var(--mos-rule-strong);
+    font-variant-numeric: tabular-nums lining-nums;
+}
+.content .table-wrapper > table { margin: 0; }
+
+.content table thead {
+    background: transparent;
+}
 .content table thead tr {
-    border-bottom: 0.8px solid var(--mos-rule-strong);
+    border: none;
+    border-bottom: 1px solid var(--mos-rule-strong);
 }
 
 .content table th,
 .content table td {
-    padding: 0.62em 1.1em 0.6em;
+    padding: 0.55em 0.9em;
     border: none;
     text-align: left;
     vertical-align: top;
+    background: transparent;
 }
-
-/* First/last column — pull padding back to the row edge so numbers
-   align with the surrounding rules cleanly. */
 .content table th:first-child,
-.content table td:first-child { padding-left: 0; }
+.content table td:first-child { padding-left: 0.1em; }
 .content table th:last-child,
-.content table td:last-child  { padding-right: 0; }
+.content table td:last-child  { padding-right: 0.1em; }
 
-/* Header — small caps, oxblood, slightly muted weight (the rule does
-   the work of separating the header). */
 .content table th {
     font-family: var(--mos-sans);
-    font-weight: 600;
-    font-size: 0.82em;
-    letter-spacing: 0.12em;
+    font-size: 0.84em;
+    font-weight: 700;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    background: transparent;
     color: var(--mos-accent-2);
-    padding-top: 0.3em;
-    padding-bottom: 0.55em;
+    /* 0.9em of body text, expressed in this cell's smaller em, so
+       header and body columns share a left edge. */
+    padding: 0.75em 1.07em 0.6em;
+    vertical-align: bottom;
 }
+.content table th:first-child { padding-left: 0.12em; }
+.content table th:last-child  { padding-right: 0.12em; }
 
 .content table tbody tr,
-.content table tbody tr:nth-child(even) {
+.content table tbody tr:nth-child(even),
+.content table tbody tr:nth-child(2n) {
     border: none;
     background: transparent;
 }
+.content table tbody tr + tr td {
+    border-top: 1px solid color-mix(in srgb, var(--mos-rule) 55%, transparent);
+}
 
-/* Author-controlled column alignment via standard markdown `:---:` syntax. */
 .content table td[align="right"],
-.content table th[align="right"]   { text-align: right; }
+.content table th[align="right"]  { text-align: right; }
 .content table td[align="center"],
-.content table th[align="center"]  { text-align: center; }
-
-/* When the entire table is marked numeric, right-align the body cells
-   except the first column (which is usually a row label). */
+.content table th[align="center"] { text-align: center; }
 .content table.numeric td:not(:first-child),
 .content table.numeric th:not(:first-child) { text-align: right; }
 
 /* ====================================================================
- * 8. Code — body-adjacent monospace, paper tint
+ * 7. Code
  * ================================================================== */
 
-/* Inline code — quiet tint, no border.  The monospace font + slight
-   bg shift is enough; a hairline border looked too "chip-like". */
 .content code {
     font-family: var(--mos-mono);
-    font-size: 0.9em;
+    font-size: 0.86em;
+    font-weight: 400;
     background: var(--mos-code-bg);
     color: var(--mos-ink);
-    padding: 0.05em 0.32em;
-    border-radius: 2px;
+    padding: 0.08em 0.3em;
+    border-radius: 3px;
     border: none;
+    hyphens: none;
 }
 
-/* Code blocks — no boxy outline.  We let the tint + monospace + the
-   indent into the prose left edge do the work of visual separation,
-   the way a printed textbook does it.  A faint top + bottom rule
-   in --mos-rule provides just enough containment for long blocks. */
 .content pre {
     font-family: var(--mos-mono);
-    font-size: 0.92em;
-    line-height: 1.58;
+    font-size: 0.78em;
+    line-height: 1.6;
     background: var(--mos-code-bg);
     border: none;
-    border-top:    0.6px solid var(--mos-rule);
-    border-bottom: 0.6px solid var(--mos-rule);
+    border-top: 1px solid var(--mos-rule);
+    border-bottom: 1px solid var(--mos-rule);
     border-radius: 0;
-    padding: 0.9em 1.1em;
+    padding: 1em 1.25em;
+    margin: 1.5em 0 1.7em;
     overflow-x: auto;
-    margin: 1.6em 0;
-    max-width: var(--mos-measure-wide);
     box-shadow: none;
+    hyphens: none;
+    tab-size: 4;
 }
 
-.content pre code {
-    background: transparent;
-    border: none;
-    padding: 0;
+.content pre > code,
+.content pre > code.hljs {
     font-size: 1em;
+    background: transparent;
+    padding: 0;
+    border: none;
+    color: var(--mos-ink);
 }
+
+/* Copy button: visible on hover only. */
+.content pre > .buttons {
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+.content pre:hover > .buttons { opacity: 1; }
 
 /* ====================================================================
- * 9. Images, figure captions
+ * 8. Figures and captions
  *
- * STYLE_GUIDE convention:
- *     ![alt](foo.png)
+ *     ![alt](figure.png)
  *     *Figure N.X: caption…*
  *
- * mdBook renders that as <p><img></p> followed by <p><em>caption</em></p>.
- * We tighten the pair into a figure-like unit.
+ * theme/callouts.js turns each image + caption pair into
+ * <figure class="mos-figure"><img><figcaption class="figure-caption">.
  * ================================================================== */
 
 .content main img {
     max-width: 100%;
     height: auto;
     display: block;
-    margin: 1.9em 0 0.55em;
-    border-radius: 0;             /* printed books don't round images */
+    margin: 2em 0 0.6em;
+    border-radius: 0;
 }
 
-/* Image-bearing paragraph spans the wide column. */
-.content main > p:has(> img:only-child) {
-    margin-bottom: 0.2em;
+.content main figure.mos-figure {
+    margin: 2.2em 0 2.4em;
+    padding: 0;
+}
+.content main figure.mos-figure > img {
+    margin: 0 0 0.85em;
 }
 
-/* Figure caption — the JS wraps the caption's "Figure N.X" prefix in
-   a .figure-caption-label span and the rest in .figure-caption-body.
-   We render the whole caption as a hanging-indent paragraph, with
-   the label set in small-caps oxblood like a printed-book caption. */
-.content main p.has-figure-caption {
-    margin: 0 0 2.4em;
-    max-width: var(--mos-measure);
-}
-
-.content main em.figure-caption {
+.content main .figure-caption {
     display: block;
-    text-align: left;
-    font-size: 0.92em;
-    color: var(--mos-muted);
+    font-family: var(--mos-serif);
+    font-size: 0.88em;
     line-height: 1.5;
     font-style: normal;
-    /* Hanging indent: label sits flush left, the wrapped lines indent
-       to align with the body of the caption.  This is how booktabs
-       captions are typeset in academic books. */
-    padding-left: 0;
-    text-indent: 0;
+    color: var(--mos-muted);
+    padding-top: 0.6em;
+    border-top: 1px solid var(--mos-rule);
 }
-
-.content main em.figure-caption .figure-caption-label {
+.content main .figure-caption .figure-caption-label {
     font-family: var(--mos-sans);
     font-weight: 700;
-    font-size: 0.94em;
-    letter-spacing: 0.14em;
+    font-size: 0.9em;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--mos-accent-2);
     margin-right: 0.45em;
     white-space: nowrap;
-    font-feature-settings: "kern", "liga", "lnum";
-    font-variant-numeric: lining-nums;
 }
-
-.content main em.figure-caption .figure-caption-body {
-    font-style: italic;
-    color: var(--mos-muted);
-}
-
-/* Fallback for captions the JS didn't recognise (no "Figure N.X:"
-   prefix) — keep the old italic-muted treatment so nothing regresses. */
-.content main p:has(> img:only-child) + p:not(.has-figure-caption) > em:only-child {
-    display: block;
-    text-align: left;
-    font-size: 0.93em;
-    color: var(--mos-muted);
-    margin: -0.2em 0 2.2em;
-    max-width: var(--mos-measure);
-    line-height: 1.5;
+.content main .figure-caption .figure-caption-body {
     font-style: italic;
 }
 
-/* Older browsers that don't support :has() get a softer italic at least. */
-.content main p > em:only-child {
-    color: var(--mos-muted);
+/* Images without a recognised caption keep a little air below. */
+.content main > p:has(> img:only-child) { margin-bottom: 1.6em; }
+.content main p > em:only-child { color: var(--mos-muted); }
+
+/* Display math (KaTeX): centred in the column, scrolls if too wide. */
+.content .katex-display {
+    margin: 1.4em 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.2em 0;
 }
+.content .katex { font-size: 1.08em; }
 
 /* ====================================================================
- * 10. Links
+ * 9. Links
  * ================================================================== */
 
 .content a,
+.content a:link,
 .content a:visited {
     color: var(--mos-accent);
     text-decoration: none;
     border-bottom: 1px solid color-mix(in srgb, var(--mos-accent) 30%, transparent);
     transition: color 80ms ease, border-color 80ms ease;
 }
-
 .content a:hover {
     color: var(--mos-ink);
     border-bottom-color: var(--mos-accent);
 }
+.content a.header,
+.content a.header:link,
+.content a.header:visited {
+    color: inherit;
+    border-bottom: none;
+}
+.content a.header:hover { color: var(--mos-accent); }
 
-/* External links get a subtle ↗ marker, but only outside code. */
 .content a[href^="http"]:not(:has(code))::after {
-    content: " ↗";
-    font-size: 0.78em;
-    vertical-align: 0.15em;
-    margin-left: 0.05em;
-    color: var(--mos-muted);
-    border: none;
+    content: "\2197";              /* ↗ */
+    font-family: var(--mos-sans);
+    font-size: 0.72em;
+    vertical-align: 0.2em;
+    margin-left: 0.12em;
+    color: var(--mos-faint);
 }
 
 /* ====================================================================
- * 11. Sidebar (TOC) — quiet, hierarchical, hanging indents
+ * 10. Sidebar — a book table of contents
+ *
+ * theme/head.hbs rewrites each entry's text into spans:
+ *     a.toc-chapter  > strong.toc-num "5"  + span.toc-title
+ *     a.toc-lab      > span.toc-kind "Lab" + span.toc-title
+ *     a.toc-appendix > strong.toc-num "A"  + span.toc-title
+ *     li.part-title  > span.toc-part-num "Part II" + span.toc-part-name
+ * Without JavaScript the stock "1. Chapter 1: Title" text still shows.
  * ================================================================== */
 
 .sidebar {
     font-family: var(--mos-sans);
-    font-size: clamp(1.05rem, 0.95rem + 0.2vw, 1.2rem);
-    line-height: 1.5;
+    font-size: clamp(14.5px, 13px + 0.12vw, 16px);
+    line-height: 1.35;
+    background: var(--mos-side-bg);
+    color: var(--mos-side-fg);
+    border-right: 1px solid var(--mos-side-rule);
 }
 
 .sidebar .sidebar-scrollbox {
-    padding: 1.4em 1.05em;
+    padding: 22px 14px 64px 16px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--mos-side-rule) transparent;
 }
 
+.sidebar ol.chapter {
+    line-height: 1.35;
+    margin: 0;
+    padding: 0;
+}
+.sidebar ol.chapter ol.section {
+    padding: 0;
+    margin: 0;
+    line-height: inherit;
+}
 .sidebar .chapter li.chapter-item {
-    line-height: 1.5;
-    padding: 0.28em 0;
+    margin: 0;
+    padding: 0;
+    line-height: inherit;
 }
 
-/* Top-level chapters slightly bolder. */
-.sidebar .chapter > li.chapter-item > a {
-    font-weight: 500;
-}
+/* SUMMARY.md's "---" separators and the empty list items mdBook emits
+   around them: the part labels already separate the groups. */
+.sidebar .chapter li.spacer,
+.sidebar .chapter > li.chapter-item:empty { display: none; }
 
-/* Lab entries (nested under chapters) — quieter, slightly smaller. */
-.sidebar .chapter li.chapter-item li.chapter-item > a {
-    font-size: 0.94em;
-    color: var(--mos-muted);
-}
+.sidebar .chapter-fold-toggle { display: none; }
 
-/* "Part X: ..." headings in SUMMARY.md (top-level <h1> in the sidebar)
-   should look like decorative dividers, not links. */
-.sidebar .chapter > li.part-title {
-    margin: 1.5em 0 0.4em;
-    padding-top: 0.65em;
-    border-top: 1px solid var(--mos-rule);
-    font-family: var(--mos-sans);
-    font-size: 0.82em;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    color: var(--mos-accent);
-    /* drop the chapter-item indentation */
-    padding-left: 0.2em;
-}
-
-.sidebar .chapter > li.part-title:first-child {
-    margin-top: 0;
-    border-top: none;
-}
-
-/* Active chapter — quiet inline marker.  No background highlight,
-   no border bar.  A small em-dash to the left of the active item +
-   weight + accent colour is enough. */
-.sidebar .chapter li.chapter-item a.active {
-    color: var(--mos-accent);
-    font-weight: 600;
-    position: relative;
-}
-.sidebar .chapter li.chapter-item a.active::before {
-    content: "";
-    position: absolute;
-    left: -0.85em;
-    top: 0.7em;
-    width: 0.5em;
-    height: 0;
-    border-top: 1.4px solid var(--mos-accent);
-}
-
-/* Hover state — restrained underline, no background. */
-.sidebar .chapter li.chapter-item a:hover {
-    color: var(--mos-accent);
-    background: transparent;
+/* Every entry: a full-width row with a soft hover. */
+.sidebar .chapter .chapter-link-wrapper { display: block; }
+.sidebar .chapter li a {
+    display: block;
+    padding: 5px 10px 5px 8px;
+    border-radius: 5px;
+    color: var(--mos-side-fg);
     text-decoration: none;
 }
-
-/* ====================================================================
- * 11b. Wide-screen prev/next chapter arrows
- *
- * With the left-anchored reading column, viewport-pinned arrows look
- * orphaned — the right one in particular sits far in empty space.
- * Quiet them down: slim glyphs, low opacity until hovered, no large
- * hit-box that competes with the prose.
- * ================================================================== */
-
-.nav-chapters {
-    max-width: 50px;
-    min-width: 32px;
-    font-size: 1.6em;
-    color: var(--mos-muted);
-    opacity: 0.35;
-    transition: opacity 0.18s ease, color 0.18s ease, background-color 0.18s ease;
+.sidebar .chapter li a:hover {
+    background: var(--mos-side-hover);
+    color: var(--mos-accent);
 }
 
+/* Chapters and appendices: hanging number column. */
+.sidebar .chapter li a.toc-chapter,
+.sidebar .chapter li a.toc-appendix {
+    display: grid;
+    grid-template-columns: 1.75em minmax(0, 1fr);
+    align-items: baseline;
+}
+.sidebar .chapter .toc-num {
+    font-weight: 600;
+    color: var(--mos-side-muted);
+    font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Labs: indented under their chapter title, smaller and quieter. */
+.sidebar .chapter li a.toc-lab {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    padding: 3px 10px 4px calc(8px + 1.75em / 0.9);
+    font-size: 0.9em;
+    color: var(--mos-side-muted);
+}
+.sidebar .chapter .toc-kind {
+    font-size: 0.74em;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--mos-accent-2);
+    opacity: 0.85;
+    margin-right: 0.55em;
+}
+.sidebar .chapter ol.section > li.chapter-item:last-child > .chapter-link-wrapper > a.toc-lab {
+    margin-bottom: 4px;
+}
+
+/* Part labels: eyebrow + name, separated from the group above by a rule. */
+.sidebar .chapter li.part-title {
+    margin: 18px 0 6px;
+    padding: 14px 8px 2px;
+    border-top: 1px solid var(--mos-side-rule);
+    color: var(--mos-side-fg);
+    font-size: 0.9em;
+    font-weight: 700;
+    line-height: 1.3;
+}
+.sidebar .chapter .toc-part-num {
+    display: block;
+    font-size: 0.78em;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--mos-accent-2);
+    margin-bottom: 3px;
+}
+.sidebar .chapter .toc-part-name {
+    display: block;
+    font-size: 1em;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: var(--mos-side-fg);
+}
+
+/* Current page. */
+.sidebar .chapter li a.active {
+    background: var(--mos-side-current);
+    color: var(--mos-accent);
+    font-weight: 600;
+}
+.sidebar .chapter li a.active .toc-num { color: var(--mos-accent); }
+.sidebar .chapter li a.active::before { content: none; }
+
+/* "On this page": numbered sections (H2) of the current page only,
+   on a hairline rail aligned with the chapter title. */
+.sidebar .on-this-page {
+    margin: 4px 0 10px calc(8px + 1.75em);
+    padding: 0;
+    border-left: 1px solid var(--mos-side-rule);
+}
+.sidebar .on-this-page > ol.section { padding: 0; }
+.sidebar .on-this-page ol.section ol.section { display: none; }
+.sidebar .on-this-page li.header-item { margin: 0; line-height: 1.3; }
+.sidebar .on-this-page .chapter-link-wrapper { display: block; }
+.sidebar .chapter .on-this-page a.header-in-summary {
+    display: block;
+    margin-left: -1px;
+    padding: 3px 8px 3px 12px;
+    border-left: 2px solid transparent;
+    border-radius: 0;
+    font-size: 0.9em;
+    font-weight: 400;
+    color: var(--mos-side-muted);
+    background: transparent;
+}
+.sidebar .chapter .on-this-page a.header-in-summary:hover {
+    color: var(--mos-accent);
+    background: transparent;
+}
+.sidebar .chapter .on-this-page a.current-header {
+    color: var(--mos-accent);
+    border-left-color: var(--mos-accent);
+}
+.sidebar .chapter .on-this-page a.header-in-summary:has(> .toc-sec-num) {
+    display: grid;
+    grid-template-columns: 2.2em minmax(0, 1fr);
+    align-items: baseline;
+}
+.sidebar .on-this-page .toc-sec-num {
+    font-variant-numeric: tabular-nums lining-nums;
+    color: var(--mos-faint);
+}
+.sidebar .chapter .on-this-page a.current-header .toc-sec-num { color: inherit; }
+
+/* Resize handle: only on hover. */
+.sidebar .sidebar-resize-indicator { opacity: 0; transition: opacity 0.2s; }
+.sidebar .sidebar-resize-handle:hover .sidebar-resize-indicator { opacity: 0.6; }
+
+/* ====================================================================
+ * 11. Menu bar and chapter navigation
+ * ================================================================== */
+
+.menu-bar,
+.menu-title,
+.nav-chapters,
+.mobile-nav-chapters {
+    font-family: var(--mos-sans);
+}
+
+.menu-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--mos-muted);
+}
+
+.nav-chapters {
+    max-width: 56px;
+    min-width: 36px;
+    font-size: 1.6em;
+    color: var(--mos-faint);
+    opacity: 0.55;
+    transition: opacity 0.18s ease, color 0.18s ease;
+}
 .nav-chapters:hover {
     opacity: 1;
     color: var(--mos-accent);
     background-color: transparent;
 }
 
-/* ====================================================================
- * 12. Top menu bar
- * ================================================================== */
-
-.menu-bar {
-    border-bottom: 1px solid var(--mos-rule);
-}
-
-#menu-bar {
-    background: transparent;
-}
-
-.menu-title {
-    color: var(--mos-ink);
-    font-family: var(--mos-sans);
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.24em;
-    text-transform: uppercase;
+.mobile-nav-chapters {
+    background-color: var(--mos-side-bg);
+    border: 1px solid var(--mos-side-rule);
 }
 
 /* ====================================================================
- * 13. Mobile / tablet
+ * 12. Small screens
  * ================================================================== */
-
-/* clamp() in §3 handles fluid scaling between viewports.  This block
-   only carries truly mobile-specific overrides: full-width content,
-   tighter sidebar gutter, and a disabled drop cap (which doesn't read
-   well at small sizes). */
 
 @media (max-width: 720px) {
-    :root {
-        --mos-gutter-left: 0.75rem;
-        --mos-measure:      100%;
-        --mos-measure-wide: 100%;
+    .content main {
+        line-height: 1.58;
+        hyphens: auto;
+        -webkit-hyphens: auto;
+        hyphenate-limit-chars: 7 3 3;
     }
-    .content main { line-height: 1.62; }
-    .content h1 { margin-bottom: 0.8em; }
-    .content h2 { margin-top: 1.9em; }
+    .menu-title { letter-spacing: 0.1em; }
+    .content h1 { font-size: 1.9em; }
+    .content h1.has-chapter-eyebrow { margin-top: 1.2em; }
+    .content h1.has-chapter-eyebrow .chapter-title { font-size: 1.95em; }
+    .content h1.has-chapter-eyebrow .chapter-subtitle { font-size: 1.12em; }
+    .content h2 { font-size: 1.38em; margin-top: 1.9em; }
+    .content h3 { font-size: 1.16em; }
+    .content pre { font-size: 0.78em; padding: 0.85em 1em; }
+    .content blockquote.callout,
+    .content blockquote.callout-objectives { padding-left: 1em; padding-right: 1em; }
+    .content blockquote.callout-labmeta > p { padding-left: 0; }
+    .content blockquote.callout-labmeta .meta-label {
+        display: block;
+        width: auto;
+        margin-left: 0;
+    }
     .content h1 + p::first-letter {
         float: none;
         font-size: inherit;
@@ -1028,7 +993,7 @@ html, body {
 }
 
 /* ====================================================================
- * 14. Print stylesheet — feeds book.pdf via headless Chrome.
+ * 13. Print — print.html → headless Chrome → book.pdf
  * ================================================================== */
 
 @page {
@@ -1037,77 +1002,57 @@ html, body {
 }
 
 @media print {
-    html, body {
-        font-family: var(--mos-serif);
-        font-size: 11pt;
-        background: white !important;
+    html.light, html.rust, html.navy, html.coal, html.ayu, :root {
+        --bg: #fff;
+        --mos-page-bg: #fff;
     }
+    html, body, .page, .content, .content main { background: white !important; }
 
     .content main {
         font-size: 11pt;
         line-height: 1.5;
         color: #000;
+        max-width: none;
+        padding-bottom: 0;
     }
 
-    .content main > *,
-    .content main > table,
-    .content main > pre,
-    .content main > div,
-    .content main > figure,
-    .content main > p > img {
-        max-width: 100%;
-    }
-
+    /* print.html already inserts a page break before every chapter;
+       a second one on the h1 produced blank pages. */
     .content h1 {
-        break-before: page;
         font-size: 24pt;
         margin-top: 0;
-        padding-bottom: 0.25em;
         color: #000;
-        border-bottom: 1.2pt solid #000;
+        border-bottom: 1pt solid #000;
+    }
+    .content h1.has-chapter-eyebrow {
+        font-size: 11pt;
+        border-bottom: none;
     }
 
-    .content h1:first-of-type { break-before: auto; }
+    .content h2 { break-after: avoid; color: #000; }
+    .content h3,
+    .content h4 { break-after: avoid; color: #000; }
 
-    .content h2 {
-        font-size: 15.5pt;
-        break-after: avoid;
-        color: #000;
-        border-bottom: 0.4pt solid #999;
-    }
-
-    .content h3, .content h4 { break-after: avoid; color: #000; }
-
-    .content h1 + p::first-letter {
-        font-size: 2.6em;
-        color: #000;
-    }
-
-    .content p, .content li {
-        orphans: 3;
-        widows: 3;
-    }
+    .content p,
+    .content li { orphans: 3; widows: 3; }
 
     .content pre,
     .content table,
-    .content blockquote {
-        break-inside: avoid;
-    }
+    .content blockquote { break-inside: avoid; }
+    .content figure.mos-figure { break-inside: avoid; }
 
-    .content p > img { break-after: avoid; }
+    .content blockquote.callout,
+    .content blockquote.callout-objectives { background: #f6f4ee !important; }
 
-    /* Hide chrome. */
     .sidebar,
     .menu-bar,
     .nav-chapters,
     .mobile-nav-chapters,
     .theme-popup,
-    #menu-bar,
-    #sidebar-toggle-anchor,
+    #mdbook-menu-bar,
     .nav-wide-wrapper,
     .nav-wrapper,
-    .mdbook-logo,
-    a.header,
+    .content pre > .buttons,
     .content a[href^="http"]::after {
         display: none !important;
     }
@@ -1115,8 +1060,8 @@ html, body {
     .page-wrapper { margin: 0 !important; padding: 0 !important; }
     .content      { margin: 0 auto !important; padding: 0 !important; }
 
-    /* Print all links in plain ink and drop the underline-by-default. */
-    .content a, .content a:visited {
+    .content a,
+    .content a:visited {
         color: #000;
         border-bottom: none;
     }

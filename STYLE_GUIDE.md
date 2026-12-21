@@ -162,12 +162,18 @@ Always include alt text that describes the figure's content:
 
 ### Captions
 
-Add a caption line immediately after the image:
+Add a caption line immediately after the image, then a blank line:
 
 ```markdown
 ![Alt text](figures/name.svg)
 *Figure N.X: Caption describing the figure's significance.*
+
+Next paragraph starts here.
 ```
+
+The blank line after the caption is required. Without it the next
+line joins the image's paragraph, the web edition cannot build the
+figure, and a following list item (`4. …`) renders as plain text.
 
 ## Lab Sections
 

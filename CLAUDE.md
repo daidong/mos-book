@@ -19,7 +19,8 @@ Key files to know:
 - `book.toml` — mdBook config (output html, search, print, mathjax)
 - `src/SUMMARY.md` — chapter ordering and structure
 - `theme/css/academic.css` — the entire visual style overlay
-- `theme/head.hbs` — Google Fonts, OG tags
+- `theme/head.hbs` — Google Fonts, OG tags, sidebar TOC rewrite script
+- `theme/callouts.js` — callout classes, chapter openers, figure/caption units
 - `STYLE_GUIDE.md` — markdown conventions, callout grammar, code blocks
 - `Makefile` — `make html`, `make serve`, `make pdf`, `make check`
 
@@ -72,13 +73,17 @@ investigation.
 
 ### Aesthetic Direction
 
-Source Serif 4 body on paper-tone background (#fbfaf6). Navy (#1f3a66)
-primary accents, muted oxblood (#6b3f1d) secondary. Booktabs tables.
-Fleuron section breaks. Drop cap on chapter opening paragraph. Light
-theme is default; dark theme is a secondary mode.
+Produced like an O'Reilly technical book: Charter / Source Serif 4 text
+(~19–21px desktop, 42em ≈ 68-character column), Source Sans 3 headings
+and sidebar, Source Code Pro code, paper-tone background (#fbfaf6).
+Navy (#1f3a66) primary accents, oxblood (#7a3e1d) labels. Booktabs
+tables. Tinted callout panels. Book-style sidebar TOC (Part labels,
+hanging chapter numbers, Lab entries, current page's sections). Light
+theme is default; dark theme is a secondary mode. mdBook fixes
+1rem = 10px: size book text in px/em, never rem.
 
 **Anchor references**: Tufte, Bringhurst, MIT Press / Stripe Press,
-Knuth TAOCP.
+Knuth TAOCP, O'Reilly technical books (production standard).
 
 **Anti-references** (this must NOT look like any of):
 1. Generic dev-docs (Docusaurus, GitBook, Mintlify, ReadtheDocs)

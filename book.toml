@@ -19,10 +19,15 @@ git-repository-url = "https://github.com/daidong/mos-book"
 edit-url-template = "https://github.com/daidong/mos-book/edit/main/{path}"
 additional-css = ["theme/css/academic.css"]
 additional-js  = ["theme/callouts.js"]
-mathjax-support = true
+# Math is rendered by KaTeX from theme/head.hbs (synchronous, so `make pdf`
+# never prints half-typeset formulas).  Do not re-enable MathJax as well.
+mathjax-support = false
 
 [output.html.fold]
-enable = true
+# Folding is off: the sidebar always lists every chapter with its lab.
+# The fold chevrons added visual noise without hiding much (one lab
+# per chapter).
+enable = false
 level = 1
 
 [output.html.search]

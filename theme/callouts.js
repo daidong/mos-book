@@ -16,35 +16,78 @@
  * 3. Wrap the leading "Figure N.X:" of italic figure captions in a
  *    small-caps label span for the same scholarly-press treatment.
  *
+ * 4. Split the "N.M" prefix of each entry in the sidebar's "on this
+ *    page" list into its own span so it can hang in a number column.
+ *    (toc.js builds that list on DOMContentLoaded; this file is loaded
+ *    after toc.js, so our listener runs after it.)
+ *
  * Runs once at DOMContentLoaded. No dependencies.
  */
 (function () {
+    // The <strong> that opens a paragraph, ignoring leading whitespace.
+    function leadingStrong(p) {
+        for (var n = p.firstChild; n; n = n.nextSibling) {
+            if (n.nodeType === 3 && !n.textContent.trim()) continue;
+            return (n.nodeType === 1 && n.tagName === "STRONG") ? n : null;
+        }
+        return null;
+    }
+
+    // Drop the trailing colon of a label that is set on its own line.
+    function stripColon(strong) {
+        var last = strong.lastChild;
+        if (last && last.nodeType === 3) {
+            last.textContent = last.textContent.replace(/\s*:\s*$/, "");
+        }
+    }
+
+    var LAB_META = { "estimated time": 1, "prerequisites": 1, "tools used": 1 };
+
     function classifyCallouts() {
         var quotes = document.querySelectorAll(".content blockquote");
         for (var i = 0; i < quotes.length; i++) {
             var bq = quotes[i];
-            var firstP = bq.querySelector("p");
+            var firstP = bq.querySelector(":scope > p");
             if (!firstP) continue;
-            var firstStrong = firstP.querySelector("strong");
+            var firstStrong = leadingStrong(firstP);
             if (!firstStrong) continue;
             var label = (firstStrong.textContent || "").trim().toLowerCase();
-            if (label.endsWith(":")) label = label.slice(0, -1).trim();
+            label = label.replace(/[:.]\s*$/, "").trim();
 
             var cls = null;
-            if (label === "note") cls = "callout-note";
-            else if (label === "warning" || label === "caution") cls = "callout-warning";
+            if (label === "note" || label === "vm note") cls = "callout-note";
+            else if (label === "warning" || label === "caution" || label === "important") cls = "callout-warning";
             else if (
                 label === "key insight" || label === "insight"
                 || label === "key idea" || label === "takeaway"
             ) cls = "callout-insight";
             else if (label === "tip" || label === "pro tip") cls = "callout-tip";
+            else if (label === "deep dive") cls = "callout-aside";
             else if (
                 label === "learning objectives" || label === "learning goals"
             ) cls = "callout-objectives";
 
             if (cls) {
+                // Known environment: label on its own line, no colon.
                 bq.classList.add("callout", cls);
                 firstStrong.classList.add("callout-label");
+                stripColon(firstStrong);
+            } else if (LAB_META[label]) {
+                // Lab front matter (Estimated time / Prerequisites / Tools
+                // used): a two-column facts panel.
+                bq.classList.add("callout", "callout-labmeta");
+                var ps = bq.querySelectorAll(":scope > p");
+                for (var j = 0; j < ps.length; j++) {
+                    var s = leadingStrong(ps[j]);
+                    if (!s) continue;
+                    s.classList.add("meta-label");
+                    stripColon(s);
+                }
+            } else {
+                // Any other bold run-in ("**Election restriction.** …",
+                // "**Scheduling latency** is …"): a neutral aside panel;
+                // the bold stays inline because it is part of the sentence.
+                bq.classList.add("callout", "callout-aside", "callout-runin");
             }
         }
     }
@@ -63,15 +106,19 @@
      *  and add a `.has-chapter-eyebrow` class so the CSS can reset
      *  default H1 spacing for this case.
      */
-    function styleChapterOpener() {
-        var h1 = document.querySelector(".content main h1");
-        if (!h1) return;
+    function styleChapterOpeners() {
+        // Every H1, not just the first: print.html holds the whole book.
+        var h1s = document.querySelectorAll(".content main h1");
+        for (var i = 0; i < h1s.length; i++) styleChapterOpener(h1s[i]);
+    }
+
+    function styleChapterOpener(h1) {
         // Skip if mdBook has already injected anchor children we'd lose.
         // We preserve any <a class="header"> wrapper by writing inside it.
         var target = h1.querySelector("a.header") || h1;
         var raw = target.textContent || "";
-        // Match "Chapter N:" / "Chapter N." / "Chapter N —" / "Appendix X:" etc.
-        var m = raw.match(/^\s*(Chapter\s+[A-Za-z0-9]+|Appendix\s+[A-Za-z]+|Part\s+[IVXLC0-9]+)\s*[:\.\u2014\-]\s*(.+?)\s*$/);
+        // Match "Chapter N:" / "Appendix X:" / "Part II:" / "Lab:" / "Lab 12:".
+        var m = raw.match(/^\s*(Chapter\s+[A-Za-z0-9]+|Appendix\s+[A-Za-z]+|Part\s+[IVXLC0-9]+|Lab(?:\s+[0-9A-Z]+)?)\s*[:\.\u2014\-]\s*(.+?)\s*$/);
         if (!m) return;
 
         var eyebrow = m[1].trim();
@@ -128,43 +175,103 @@
      *  We wrap the "Figure N.X" prefix in a span so the CSS can render
      *  it in small caps oxblood, like a printed-book caption label.
      */
+    /*  Both layouts are handled:
+     *    - caption on the line right after the image (same <p>), which is
+     *      what every figure in this book uses:
+     *          <p><img …>\n<em>Figure N.X: …</em></p>
+     *    - caption as its own paragraph after an image-only paragraph.
+     *  Either way the pair becomes
+     *      <figure class="mos-figure"><img …>
+     *        <figcaption class="figure-caption">
+     *          <span class="figure-caption-label">Figure N.X</span>
+     *          <span class="figure-caption-body">…</span>
+     *  Inline markup inside the caption (code, links) is preserved.
+     */
+    var CAPTION_RE = /^\s*(Figure|Table|Listing|Equation)\s+([0-9]+(?:\.[0-9]+)?[a-z]?)\s*[:\.]\s*/;
+
+    function significantChildren(node) {
+        var out = [];
+        for (var n = node.firstChild; n; n = n.nextSibling) {
+            if (n.nodeType === 3 && !n.textContent.trim()) continue;
+            out.push(n);
+        }
+        return out;
+    }
+
+    function buildFigure(imgP, img, em) {
+        var first = em.firstChild;
+        if (!first || first.nodeType !== 3) return false;
+        var m = first.textContent.match(CAPTION_RE);
+        if (!m) return false;
+        first.textContent = first.textContent.slice(m[0].length);
+
+        var fig = document.createElement("figure");
+        fig.className = "mos-figure";
+        var cap = document.createElement("figcaption");
+        cap.className = "figure-caption";
+        var label = document.createElement("span");
+        label.className = "figure-caption-label";
+        label.textContent = m[1] + " " + m[2];
+        var body = document.createElement("span");
+        body.className = "figure-caption-body";
+        while (em.firstChild) body.appendChild(em.firstChild);
+        cap.appendChild(label);
+        cap.appendChild(document.createTextNode(" "));
+        cap.appendChild(body);
+
+        var emP = em.parentNode;
+        imgP.parentNode.insertBefore(fig, imgP);
+        fig.appendChild(img);
+        fig.appendChild(cap);
+        imgP.remove();
+        if (emP !== imgP && emP.parentNode) emP.remove();
+        return true;
+    }
+
     function styleFigureCaptions() {
-        var ems = document.querySelectorAll(".content main p > em:only-child");
-        for (var i = 0; i < ems.length; i++) {
-            var em = ems[i];
-            // Only target captions that follow an image-only paragraph.
-            var prev = em.parentNode.previousElementSibling;
-            if (!prev || prev.tagName !== "P") continue;
-            var img = prev.querySelector(":scope > img:only-child");
-            if (!img) continue;
+        var imgs = document.querySelectorAll(".content main p > img");
+        for (var i = 0; i < imgs.length; i++) {
+            var img = imgs[i];
+            var p = img.parentNode;
+            var kids = significantChildren(p);
+            if (kids.length === 2 && kids[0] === img && kids[1].tagName === "EM") {
+                buildFigure(p, img, kids[1]);
+            } else if (kids.length === 1) {
+                var next = p.nextElementSibling;
+                if (!next || next.tagName !== "P") continue;
+                var nk = significantChildren(next);
+                if (nk.length === 1 && nk[0].tagName === "EM") buildFigure(p, img, nk[0]);
+            }
+        }
+    }
 
-            var raw = em.textContent || "";
-            var m = raw.match(/^\s*(Figure|Table|Listing|Equation)\s+([0-9]+(?:\.[0-9]+)?[a-z]?)\s*[:\.]\s*(.+)$/);
+    function styleOnThisPage() {
+        var links = document.querySelectorAll("#mdbook-sidebar .on-this-page a.header-in-summary");
+        for (var i = 0; i < links.length; i++) {
+            var a = links[i];
+            var first = a.firstChild;
+            if (!first || first.nodeType !== 3) continue;
+            var m = first.textContent.match(/^(\s*[0-9A-Z]+\.[0-9]+(?:\.[0-9]+)*)\s+/);
             if (!m) continue;
-
-            em.classList.add("figure-caption");
-            em.parentNode.classList.add("has-figure-caption");
-            em.innerHTML = "";
-
-            var labelEl = document.createElement("span");
-            labelEl.className = "figure-caption-label";
-            labelEl.textContent = m[1] + " " + m[2];
-            em.appendChild(labelEl);
-
-            var sep = document.createTextNode("  ");
-            em.appendChild(sep);
-
-            var bodyEl = document.createElement("span");
-            bodyEl.className = "figure-caption-body";
-            bodyEl.textContent = m[3];
-            em.appendChild(bodyEl);
+            first.textContent = first.textContent.slice(m[0].length);
+            // Title (which may contain <code>) goes in one span so the
+            // CSS grid sees exactly two cells: number, title.
+            var title = document.createElement("span");
+            title.className = "toc-sec-title";
+            while (a.firstChild) title.appendChild(a.firstChild);
+            var num = document.createElement("span");
+            num.className = "toc-sec-num";
+            num.textContent = m[1].trim();
+            a.appendChild(num);
+            a.appendChild(title);
         }
     }
 
     function run() {
         classifyCallouts();
-        styleChapterOpener();
+        styleChapterOpeners();
         styleFigureCaptions();
+        styleOnThisPage();
     }
 
     if (document.readyState === "loading") {
